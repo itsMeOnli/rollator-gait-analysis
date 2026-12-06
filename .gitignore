@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+
+# videos and raw pose runs are large and show people; share them outside git
+*.mov
+*.mp4
+recordings/
