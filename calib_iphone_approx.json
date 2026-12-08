@@ -1,0 +1,35 @@
+{
+  "K": [
+    [
+      2800.0,
+      0.0,
+      1080.0
+    ],
+    [
+      0.0,
+      2800.0,
+      1920.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "dist": [
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "image_size": [
+    2160,
+    3840
+  ],
+  "rms_px": null,
+  "views": 0,
+  "board": "none",
+  "square_mm": null,
+  "note": "APPROXIMATE iPhone wide-camera intrinsics for 4K portrait video (about 42 deg horizontal FOV in portrait). Not measured. Side-view angles barely depend on this, but replace it with a real calibrate run when you can."
+}

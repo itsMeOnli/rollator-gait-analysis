@@ -7,3 +7,10 @@ __pycache__/
 *.mov
 *.mp4
 recordings/
+
+# generated outputs (kept locally, regenerate with the pipeline)
+pipeline_output/
+calib_debug/
+walk1dec8/
+.tmp_frames/
+Claude outputs/
