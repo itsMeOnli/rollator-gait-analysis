@@ -231,12 +231,12 @@ def draw_overlay(video, df, angles, leg, thigh_id, shin_id, path, fps):
                            (0, 255, 255), -1)
         if np.isfinite(angles.at[n, col]):
             txt = f'knee {angles.at[n, col]:5.1f} deg'
-            cv2.putText(frame, txt, (20, int(40 * scale)),
-                        cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0),
-                        int(5 * scale))
-            cv2.putText(frame, txt, (20, int(40 * scale)),
-                        cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255),
-                        int(2 * scale))
+            fs, y = 1.6 * scale, int(70 * scale)  # big enough to read when
+            # the video is shrunk into a side-by-side
+            cv2.putText(frame, txt, (20, y), cv2.FONT_HERSHEY_SIMPLEX, fs,
+                        (0, 0, 0), int(8 * scale))
+            cv2.putText(frame, txt, (20, y), cv2.FONT_HERSHEY_SIMPLEX, fs,
+                        (255, 255, 255), int(3 * scale))
         writer.write(frame)
         n += 1
     cap.release()

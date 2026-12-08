@@ -92,7 +92,23 @@ class Skeleton3D:
         if frame_no not in self.by_frame.index:
             cv2.putText(img, 'no 3D for this frame', (12, 40),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 200), 2)
+        else:
+            row = self.by_frame.loc[frame_no]
+            r, l = (self.knee_angle(row, s) for s in ('right', 'left'))
+            cv2.putText(img, f'R knee {r:5.1f} deg', (12, 55),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1.5, (40, 40, 220), 4)
+            cv2.putText(img, f'L knee {l:5.1f} deg', (12, 95),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (200, 120, 30), 2)
         return img
+
+    @staticmethod
+    def knee_angle(row, side):
+        """Flexion from 3D: 0 = straight leg, bigger = more bent."""
+        p = {j: np.array([row[f'{side}_{j}_{c}'] for c in 'xyz'])
+             for j in ('hip', 'knee', 'ankle')}
+        thigh, shin = p['knee'] - p['hip'], p['ankle'] - p['knee']
+        cos = thigh @ shin / np.linalg.norm(thigh) / np.linalg.norm(shin)
+        return np.degrees(np.arccos(np.clip(cos, -1, 1)))
 
 
 def main():
