@@ -3,11 +3,11 @@
     walk1dec8 left pose overlay   |  walk1dec8 right pose overlay
     walk1dec8 3D skeleton         |  test2 marker overlay (knee angle)
 
-and to the right of all of it a graph of the knee angle over the WHOLE video
-(x axis = walk1dec8 time; test2 is shifted by -OFFSET): the 3D angle, and the
-marker angle drawn only where both markers were detected, with dotted lines
-across the undetected gaps. The chosen clips are shaded and numbered, and a
-cursor follows the playback.
+and to the right of all of it a scrolling (ECG-style) graph of the knee angle
+(x axis = walk1dec8 time; test2 is shifted by -OFFSET): the current time stays
+in the centre and the curves slide past, +-2 s visible. It shows the 3D angle,
+and the marker angle only where both markers were detected, with dotted lines
+across the undetected gaps. The chosen clips are shaded and numbered.
 
 Needs, from earlier steps:
   recordings/walk1dec8_{left,right}_legs/pose.mp4   (video_pose_legs.py)
@@ -122,12 +122,14 @@ class Skeleton3D:
 
 
 class KneeGraph:
-    """Whole-video knee angle plot, drawn once; per frame only a cursor and
-    two dots are added on top with cv2."""
+    """Scrolling knee angle plot, like an ECG strip: the current time is
+    always in the centre and the curves slide past it from right to left.
+    Only HALF_WIN seconds either side are shown, so the x axis is zoomed in;
+    the y axis stays fixed so the scale never jumps."""
 
-    C3D, CMK = (40, 40, 220), (120, 160, 20)  # BGR: red, green
+    HALF_WIN = 2.0  # seconds shown either side of the current time
 
-    def __init__(self, df3d, angles, fps, duration):
+    def __init__(self, df3d, angles, fps):
         self.fps = fps
         d = df3d.drop_duplicates('video_frame').set_index('video_frame')
         n = int(d.index.max()) + 1
@@ -140,20 +142,38 @@ class KneeGraph:
         mk = pd.Series(self.am, index=tm)
         dotted = mk.interpolate(limit_area='inside')
 
-        fig = plt.figure(figsize=(GRAPH_W / 100, H * 2 / 100), dpi=100)
-        ax = fig.add_axes([0.085, 0.045, 0.89, 0.875])
-        ax.plot(dotted.index, dotted.values, ':', color='tab:green', lw=2,
+        # fixed y range from the selected clips only, so outliers elsewhere
+        # in the 3D do not squash the curves
+        in_clip = lambda t: np.any([(t >= s) & (t <= e) for s, e in SEGMENTS],
+                                   0)
+        vals = np.r_[self.a3[in_clip(t3)], self.am[in_clip(tm)]]
+        lo, hi = np.nanpercentile(vals, [1, 99])
+        pad = 0.1 * (hi - lo)
+
+        self.fig = fig = plt.figure(figsize=(GRAPH_W / 100, H * 2 / 100),
+                                    dpi=100)
+        self.ax = ax = fig.add_axes([0.085, 0.045, 0.89, 0.875])
+        ax.plot(dotted.index, dotted.values, ':', color='tab:green', lw=2.5,
                 label='markers, interpolated (not detected)')
-        ax.plot(tm, self.am, '-', color='tab:green', lw=2.5,
+        ax.plot(tm, self.am, '-o', color='tab:green', lw=2.5, ms=4,
                 label='markers (test2, detected only)')
-        ax.plot(t3, self.a3, '-', color='tab:red', lw=2, label='3D (walk1dec8)')
+        ax.plot(t3, self.a3, '-o', color='tab:red', lw=2.5, ms=4,
+                label='3D (walk1dec8)')
         for k, (s_, e_) in enumerate(SEGMENTS, 1):
-            ax.axvspan(s_, e_, color='gold', alpha=0.45, lw=0,
+            ax.axvspan(s_, e_, color='gold', alpha=0.35, lw=0,
                        label='selected clips' if k == 1 else None)
-            ax.text((s_ + e_) / 2, 0.985 - 0.03 * (k % 3), f'#{k}',
-                    transform=ax.get_xaxis_transform(), ha='center',
-                    va='top', fontsize=14)
-        ax.set_xlim(0, duration)
+            for x in (s_, e_):
+                ax.text(x, 0.99, f'#{k}', transform=ax.get_xaxis_transform(),
+                        ha='center', va='top', fontsize=14, clip_on=True)
+        self.cursor = ax.axvline(0, color='k', lw=2)
+        self.dot3, = ax.plot([], [], 'o', ms=16, mfc='tab:red', mec='k',
+                             mew=2, zorder=5)
+        self.dotm, = ax.plot([], [], 'o', ms=16, mfc='tab:green', mec='k',
+                             mew=2, zorder=5)
+        self.readout = ax.text(0.01, 0.01, '', transform=ax.transAxes,
+                               fontsize=16, family='monospace', va='bottom',
+                               bbox=dict(fc='white', ec='0.6', alpha=0.9))
+        ax.set_ylim(lo - pad, hi + pad)
         ax.set_xlabel('walk1dec8 time (s)   [test2 time = this + 31 s]',
                       fontsize=15)
         ax.set_ylabel('knee flexion (deg)', fontsize=15)
@@ -161,27 +181,26 @@ class KneeGraph:
         ax.grid(alpha=0.3)
         ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.01), ncol=2,
                   fontsize=13, frameon=False)
-        fig.canvas.draw()
-        self.base = np.ascontiguousarray(
-            np.asarray(fig.canvas.buffer_rgba())[..., :3][..., ::-1])
-        self.to_px = lambda t, y: (lambda p: (int(p[0]),
-                                              self.base.shape[0] - int(p[1])))(
-            ax.transData.transform((t, y)))
-        self.ylim = ax.get_ylim()
-        plt.close(fig)
 
     def frame(self, f_walk, f_test2):
-        img = self.base.copy()
         t = f_walk / self.fps
-        x, y0 = self.to_px(t, self.ylim[0])
-        cv2.line(img, (x, y0), (x, self.to_px(t, self.ylim[1])[1]),
-                 (0, 0, 0), 2)
-        for vals, f, col in ((self.a3, f_walk, self.C3D),
-                             (self.am, f_test2, self.CMK)):
-            if 0 <= f < len(vals) and np.isfinite(vals[f]):
-                cv2.circle(img, self.to_px(t, vals[f]), 9, col, -1)
-                cv2.circle(img, self.to_px(t, vals[f]), 9, (0, 0, 0), 2)
-        return img
+        self.ax.set_xlim(t - self.HALF_WIN, t + self.HALF_WIN)
+        self.cursor.set_xdata([t, t])
+        txt = []
+        for dot, vals, f, name in ((self.dot3, self.a3, f_walk, '3D     '),
+                                   (self.dotm, self.am, f_test2, 'markers')):
+            ok = 0 <= f < len(vals) and np.isfinite(vals[f])
+            dot.set_data([t] if ok else [], [vals[f]] if ok else [])
+            txt.append(f'{name} {vals[f]:6.1f} deg' if ok else
+                       f'{name}    --')
+        v3 = self.a3[f_walk] if f_walk < len(self.a3) else np.nan
+        vm = self.am[f_test2] if f_test2 < len(self.am) else np.nan
+        if np.isfinite(v3) and np.isfinite(vm):
+            txt.append(f'3D - mk {v3 - vm:+6.1f} deg')
+        self.readout.set_text('\n'.join(txt))
+        self.fig.canvas.draw()
+        return np.ascontiguousarray(
+            np.asarray(self.fig.canvas.buffer_rgba())[..., :3][..., ::-1])
 
 
 def main():
@@ -189,8 +208,7 @@ def main():
     skel = Skeleton3D(df3d)
     pl, pr, mk = (cv2.VideoCapture(p) for p in (POSE_L, POSE_R, MARKERS))
     fps = pl.get(cv2.CAP_PROP_FPS) or 30
-    duration = pl.get(cv2.CAP_PROP_FRAME_COUNT) / fps
-    graph = KneeGraph(df3d, pd.read_csv(ANGLES), fps, duration)
+    graph = KneeGraph(df3d, pd.read_csv(ANGLES), fps)
     writer = cv2.VideoWriter(OUT, cv2.VideoWriter_fourcc(*'mp4v'), fps,
                              (2 * W + GRAPH_W, 2 * H))
     for k, (s, e) in enumerate(SEGMENTS, 1):
