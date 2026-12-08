@@ -16,7 +16,7 @@ worn the same way up (same edge towards the head), and a constant mounting
 tilt cancels out in the --static zeroing. Calibrate and record with
 marker_gait.py, then:
 
-    python marker_gait_knee.py take_01.avi --calib calib.json --static 0 3
+    python scripts/marker_gait_knee.py data/videos/take_01.avi --calib calibration/calib.json --static 0 3
 
   --leg l          use IDs 13 and 14 instead of 3 and 4
   --thigh-id/--shin-id   use other marker IDs, e.g. --thigh-id 13 when the
@@ -28,7 +28,7 @@ marker_gait.py, then:
 The angle is measured in the image plane, so film the leg from the side
 (camera perpendicular to the direction of walking), same as marker_gait.py.
 
-Outputs (next to the video, in <video name>_knee/)
+Outputs (in output/markers/<video name>_knee/)
   markers.csv        per frame and marker: pixel centre, bone direction
   angles.csv         frame, time, knee_angle_<leg> (zeroed, filtered) and
                      raw_knee_angle_<leg>; same names as marker_gait.py
@@ -121,7 +121,7 @@ def cmd_analyze(a):
     shin_id = SHIN_ID + off if a.shin_id is None else a.shin_id
     print(f'Thigh marker ID {thigh_id}, shin marker ID {shin_id}')
     stem = os.path.splitext(a.video)[0]
-    out = a.out or stem + '_knee'
+    out = a.out or os.path.join('output/markers', os.path.basename(stem) + '_knee')
     os.makedirs(out, exist_ok=True)
 
     df, n, fps = detect_video(a.video, K, dist, {thigh_id, shin_id})

@@ -1,8 +1,8 @@
 """Run RTMPose on the legs only: detect the person, crop to the lower body.
 
 Usage:
-    .venv/bin/python video_pose_legs.py take1combined/take1combined_left.mov
-    .venv/bin/python video_pose_legs.py in.mov --compare recordings/<old run>/keypoints.jsonl
+    .venv/bin/python scripts/video_pose_legs.py data/split/take1combined/take1combined_left.mov
+    .venv/bin/python scripts/video_pose_legs.py in.mov --compare output/pose/<old run>/keypoints.jsonl
 
 For every frame:
   1. the person detector finds people and the biggest box is kept,
@@ -12,7 +12,7 @@ For every frame:
      cutting it removes thighs, which lowers confidence,
   3. RTMPose runs on that crop only. Keypoints come back in full-frame pixels.
 
-Output folder (default recordings/<video name>_legs_<timestamp>/) has the same
+Output folder (default output/pose/<video name>_legs_<timestamp>/) has the same
 files as video_pose.py (pose.mp4, keypoints.jsonl, meta.json), so
 lower_body.py works on it unchanged. keypoints.jsonl also stores the person_bbox
 and leg_bbox used per frame. One person per frame.
@@ -158,7 +158,7 @@ def main():
 
     stem = os.path.splitext(os.path.basename(args.video))[0]
     out_dir = args.out or os.path.join(
-        'recordings', f'{stem}_legs_{time.strftime("%Y-%m-%d_%H-%M-%S")}')
+        'output/pose', f'{stem}_legs_{time.strftime("%Y-%m-%d_%H-%M-%S")}')
     os.makedirs(out_dir, exist_ok=True)
 
     model = MODELS[args.model](mode=args.mode,

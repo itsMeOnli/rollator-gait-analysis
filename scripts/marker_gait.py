@@ -5,16 +5,16 @@ Three steps, each a command:
 
   1. calibrate  Find the camera's lens parameters from a printed checkerboard.
                 Do this once per camera AND resolution.
-        python marker_gait.py calibrate --camera 0 --board 9x6 --square 23.75
+        python scripts/marker_gait.py calibrate --camera 0 --board 9x6 --square 23.75
 
   2. record     Live preview with marker detection; SPACE starts/stops a take,
                 Q quits. Each take is saved raw (no drawing on it).
-        python marker_gait.py record --camera 0 --out sessions/s1
+        python scripts/marker_gait.py record --camera 0 --out data/sessions/s1
 
   3. analyze    Detect markers in a take, get each marker's position in mm,
                 compute the angles and write CSVs, a plot and an overlay video.
-        python marker_gait.py analyze sessions/s1/take_01.avi \\
-            --calib calib.json --static 0 3
+        python scripts/marker_gait.py analyze data/sessions/s1/take_01.avi \\
+            --calib calibration/calib.json --static 0 3
 
 Printed size
   The sheets were designed at 30/25/20 mm, but the 50 mm check bar printed at
@@ -34,7 +34,7 @@ Angles (side view, degrees)
   window is subtracted, so standing = 0. Do this: the markers sit on the skin
   surface, not on the joint centres, so the raw angles carry a fixed offset.
 
-Outputs of analyze (next to the video, in <video name>_markers/)
+Outputs of analyze (in output/markers/<video name>_markers/)
   markers.csv            per frame and marker: pixel centre, X/Y/Z in mm
   angles.csv             frame, time, hip/knee/ankle_angle_r/l (zeroed and
                          filtered) + raw_* columns. Same column names as the
@@ -384,7 +384,7 @@ def cmd_analyze(a):
     print('Marker sides used (mm): ' + ', '.join(
         f'{i}={sizes[i]:.2f}' for i in sorted(sizes) if i < 10))
     stem = os.path.splitext(a.video)[0]
-    out = a.out or stem + '_markers'
+    out = a.out or os.path.join('output/markers', os.path.basename(stem) + '_markers')
     os.makedirs(out, exist_ok=True)
 
     df, n, fps = detect_video(a.video, K, dist, sizes)
@@ -544,11 +544,11 @@ def main():
     c.add_argument('--square', type=float, required=True,
                    help='square side in mm, MEASURED on the print')
     c.add_argument('--images', help='use saved images instead, e.g. "cal/*.png"')
-    c.add_argument('--out', default='calib.json')
+    c.add_argument('--out', default='calibration/calib.json')
 
     r = sub.add_parser('record', help='record takes with live preview')
     cam_args(r)
-    r.add_argument('--out', default='sessions/session1')
+    r.add_argument('--out', default='data/sessions/session1')
     r.add_argument('--bar-mm', type=float, default=DEFAULT_BAR_MM)
 
     an = sub.add_parser('analyze', help='markers -> positions and angles')

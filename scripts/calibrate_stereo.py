@@ -3,13 +3,13 @@
 Record ONE side-by-side video (same setup as the walking videos) while you
 move a printed checkerboard in front of both cameras, then run:
 
-    .venv/bin/python calibrate_stereo.py calib.mov --cols 9 --rows 6 --square 2.292
+    .venv/bin/python scripts/calibrate_stereo.py data/videos/calib.mov --cols 9 --rows 6 --square 2.292
 
 --cols / --rows are INNER corners (a board with 10 x 7 squares has 9 x 6).
 --square is the size of one square in cm; the 3D output will be in cm.
 
-Writes stereo_calib.npz (K_L, D_L, K_R, D_R, R, T, size, errors) and a few
-debug images with the detected corners drawn in calib_debug/.
+Writes calibration/stereo_calib.npz (K_L, D_L, K_R, D_R, R, T, size, errors) and a few
+debug images with the detected corners drawn in output/calib_debug/.
 """
 import argparse
 import os
@@ -95,8 +95,8 @@ def main():
     p.add_argument('--every', type=int, default=5, help='check every Nth frame')
     p.add_argument('--min-move', type=float, default=40, help='px the board must move to keep a frame')
     p.add_argument('--max-views', type=int, default=40, help='max frames used per calibration')
-    p.add_argument('--out', default='stereo_calib.npz')
-    p.add_argument('--debug-dir', default='calib_debug')
+    p.add_argument('--out', default='calibration/stereo_calib.npz')
+    p.add_argument('--debug-dir', default='output/calib_debug')
     a = p.parse_args()
 
     board = (a.cols, a.rows)

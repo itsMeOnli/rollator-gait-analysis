@@ -1,10 +1,10 @@
 """Run RTMPose on a video file and save the pose video and keypoints.
 
 Usage:
-    .venv/bin/python video_pose.py camera_a_input.mp4
-    .venv/bin/python video_pose.py in.mp4 --model wholebody --out recordings/x
+    .venv/bin/python scripts/video_pose.py data/videos/camera_a_input.mp4
+    .venv/bin/python scripts/video_pose.py in.mp4 --model wholebody --out output/pose/x
 
-Output folder (default recordings/<video name>_<timestamp>/) uses the same
+Output folder (default output/pose/<video name>_<timestamp>/) uses the same
 layout as the webcam recordings from webui2.py:
     pose.mp4         input video with the skeleton drawn
     keypoints.jsonl  per frame: time, video_frame, keypoints (x, y), scores
@@ -67,7 +67,7 @@ def main():
 
     stem = os.path.splitext(os.path.basename(args.video))[0]
     out_dir = args.out or os.path.join(
-        'recordings', f'{stem}_{time.strftime("%Y-%m-%d_%H-%M-%S")}')
+        'output/pose', f'{stem}_{time.strftime("%Y-%m-%d_%H-%M-%S")}')
     os.makedirs(out_dir, exist_ok=True)
 
     model = MODELS[args.model](mode=args.mode,

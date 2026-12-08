@@ -1,8 +1,8 @@
 """Keep only the waist-and-down keypoints from a video_pose.py run.
 
 Usage:
-    .venv/bin/python lower_body.py recordings/take1combined_left_2026-11-26_15-42-12
-    .venv/bin/python lower_body.py path/to/keypoints.jsonl --out gait.csv
+    .venv/bin/python scripts/lower_body.py output/pose/take1combined_left_2026-11-26_15-42-12
+    .venv/bin/python scripts/lower_body.py path/to/keypoints.jsonl --out gait.csv
 
 Reads keypoints.jsonl (and meta.json for the model type) and writes
 lower_body.csv next to it, one row per frame:

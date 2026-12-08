@@ -1,8 +1,8 @@
 """Split a side-by-side two-camera video into its left and right halves.
 
 Usage:
-    .venv/bin/python split_video.py walk.mov
-    .venv/bin/python split_video.py walk.mov --out-root splits
+    .venv/bin/python scripts/split_video.py data/videos/walk.mov
+    .venv/bin/python scripts/split_video.py data/videos/walk.mov --out-root splits
 
 A 4320x3840 video becomes two 2160x3840 videos in a folder named after the
 video (walk/walk_left.mov, walk/walk_right.mov). Audio is copied unchanged.
@@ -43,9 +43,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('video', help='input video (e.g. .mov)')
     parser.add_argument('--out-root',
-                        default='.',
+                        default='data/split',
                         help='folder to create the per-video folder in '
-                        '(default: current directory)')
+                        '(default: data/split)')
     parser.add_argument('--crf',
                         type=int,
                         default=18,

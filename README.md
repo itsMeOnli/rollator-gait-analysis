@@ -8,11 +8,11 @@ angles.
 ```
  rollator video (side-by-side, 2 cameras)          side-view phone video (markers)
             │                                                   │
- 1 calibrate_stereo.py  → stereo_calib.npz           6 marker_gait.py / marker_gait_knee.py
- 2 split_video.py       → <name>/<name>_left|right.mov          │  → recordings/<phone>_markers|_knee/angles.csv
- 3 video_pose_legs.py   → recordings/<name>_<side>_legs/        │
- 4 lower_body.py        → pipeline_output/<name>/*_lower_body.csv
- 5 gait_3d_pipeline_interactive.ipynb  ──────── steps 12–13 compare ─────┘
+ 1 calibrate_stereo.py → calibration/stereo_calib.npz     6 marker_gait.py / marker_gait_knee.py
+ 2 split_video.py      → data/split/<name>/*_left|right.mov    │ → output/markers/<phone>_knee/angles.csv
+ 3 video_pose_legs.py  → output/pose/<name>_<side>_legs/       │
+ 4 lower_body.py       → output/pipeline/<name>/*_lower_body.csv
+ 5 notebooks/gait_3d_pipeline_interactive.ipynb ──── steps 12–13 compare ──┘
        → <name>_3d.csv, 3D viewer, knee angles, knee_vs_markers.png
  7 side_by_side_knee.py → 2x2 comparison video (optional)
 ```
@@ -35,7 +35,7 @@ Print these once:
 
 | File | What | Measured after printing |
 |---|---|---|
-| `checkerboard_9x6_24mm_A4.pdf` | stereo / phone calibration board, 10×7 squares = 9×6 inner corners | printed at 95.5%: one square = **22.92 mm** |
+| `calibration/checkerboard_9x6_24mm_A4.pdf` | stereo / phone calibration board, 10×7 squares = 9×6 inner corners | printed at 95.5%: one square = **22.92 mm** |
 | `aruco_gait_markers_A4.pdf` | leg markers, right leg IDs 1–6, left leg IDs 11–16 | 50 mm check bar printed at **47.5 mm** |
 
 Print at 100% / "Actual size". If you reprint, measure again and change
@@ -66,13 +66,13 @@ Do this in **one session, without moving the cameras** between steps:
 ## 1. Stereo calibration (rollator cameras)
 
 ```bash
-.venv/bin/python calibrate_stereo.py recordings/calibdec8.mov --cols 9 --rows 6 --square 2.292
+.venv/bin/python scripts/calibrate_stereo.py data/videos/calibdec8.mov --cols 9 --rows 6 --square 2.292
 ```
 
 - Reads the side-by-side calibration video, finds the board in both halves, calibrates each
   lens, then the position of cam R relative to cam L.
-- Writes **`stereo_calib.npz`** (K_L, D_L, K_R, D_R, R, T, errors) and example detections in
-  `calib_debug/`.
+- Writes **`calibration/stereo_calib.npz`** (K_L, D_L, K_R, D_R, R, T, errors) and example detections in
+  `output/calib_debug/`.
 - `--square` is in **cm**, so the 3D output is in cm.
 
 Check the printed values:
@@ -89,17 +89,17 @@ are mounted or bumped.
 ## 2. Split the rollator video into the two cameras
 
 ```bash
-.venv/bin/python split_video.py recordings/walk1dec8.mov
+.venv/bin/python scripts/split_video.py data/videos/walk1dec8.mov
 ```
 
-Writes `walk1dec8/walk1dec8_left.mov` and `walk1dec8/walk1dec8_right.mov` (4320×3840 → two
+Writes `data/split/walk1dec8/walk1dec8_left.mov` and `data/split/walk1dec8/walk1dec8_right.mov` (4320×3840 → two
 2160×3840 videos). The two halves come from one file, so they are always in sync.
 
 ## 3. RTMPose on each half
 
 ```bash
-.venv/bin/python video_pose_legs.py walk1dec8/walk1dec8_left.mov  --out recordings/walk1dec8_left_legs
-.venv/bin/python video_pose_legs.py walk1dec8/walk1dec8_right.mov --out recordings/walk1dec8_right_legs
+.venv/bin/python scripts/video_pose_legs.py data/split/walk1dec8/walk1dec8_left.mov  --out output/pose/walk1dec8_left_legs
+.venv/bin/python scripts/video_pose_legs.py data/split/walk1dec8/walk1dec8_right.mov --out output/pose/walk1dec8_right_legs
 ```
 
 - Detects the person, crops to the legs, runs RTMPose (default `body_with_feet` = Halpe-26,
@@ -111,9 +111,9 @@ Writes `walk1dec8/walk1dec8_left.mov` and `walk1dec8/walk1dec8_right.mov` (4320�
 ## 4. Lower-body CSVs
 
 ```bash
-mkdir -p pipeline_output/walk1dec8
-.venv/bin/python lower_body.py recordings/walk1dec8_left_legs  --out pipeline_output/walk1dec8/walk1dec8_left_lower_body.csv
-.venv/bin/python lower_body.py recordings/walk1dec8_right_legs --out pipeline_output/walk1dec8/walk1dec8_right_lower_body.csv
+mkdir -p output/pipeline/walk1dec8
+.venv/bin/python scripts/lower_body.py output/pose/walk1dec8_left_legs  --out output/pipeline/walk1dec8/walk1dec8_left_lower_body.csv
+.venv/bin/python scripts/lower_body.py output/pose/walk1dec8_right_legs --out output/pipeline/walk1dec8/walk1dec8_right_lower_body.csv
 ```
 
 The names must end in `_left_lower_body.csv` / `_right_lower_body.csv`; the notebook looks
@@ -122,19 +122,19 @@ hip centre, knees, ankles, toes and heels.
 
 ## 5. The notebook: clean → 3D → knee angles
 
-Open **`gait_3d_pipeline_interactive.ipynb`**, edit the config cell, then **Restart & Run All**.
+Open **`notebooks/gait_3d_pipeline_interactive.ipynb`**, edit the config cell, then **Restart & Run All**.
 
 | Config | Meaning | walk1dec8 |
 |---|---|---|
-| `DATA_DIR`, `NAME` | where the two lower-body CSVs are | `'pipeline_output/walk1dec8'`, `'walk1dec8'` |
-| `CALIB` | stereo calibration from step 1 | `'stereo_calib.npz'` |
+| `DATA_DIR`, `NAME` | where the two lower-body CSVs are | `'output/pipeline/walk1dec8'`, `'walk1dec8'` |
+| `CALIB` | stereo calibration from step 1 | `'calibration/stereo_calib.npz'` |
 | `START`, `END` | seconds kept (cuts camera handling at the start) | `5.0`, `None` |
 | `THR` | RTMPose confidence below which a point is removed | `0.3` |
 | `PAD` | extra frames removed around a left/right swap | `2` |
 | `CUTOFF` | Butterworth low-pass cutoff (Hz) | `6` |
 | `SCALE` | knee scale correction (see "Current results") | `0.59` (vid2); walk1dec8 alone gives 0.68 |
 | `STAND` | seconds of standing still with straight legs (zero) | `(23.0, 24.0)` |
-| `MARKER_R`, `MARKER_L` | marker `angles.csv` per knee (`'none'` = skip) | `'recordings/test2_knee/angles.csv'`, `'none'` |
+| `MARKER_R`, `MARKER_L` | marker `angles.csv` per knee (`'none'` = skip) | `'output/markers/test2_knee/angles.csv'`, `'none'` |
 | `LAG_SEARCH` | range (s) searched for rollator time = marker time + lag | `(-31.5, -30.5)` |
 
 What the steps do:
@@ -146,7 +146,7 @@ What the steps do:
 | 4 | **left/right swap removal**: the hips must stay on the same side of the image; frames where they cross are deleted (± `PAD`) |
 | 5 | `get()`: cleaned 2D points per joint (low confidence and swaps set to NaN) |
 | 6 | check plot of what was deleted |
-| 7 | **triangulation** with `stereo_calib.npz` → `X` (raw) and `X_s` (gap-filled, 6 Hz filtered), in cm, cam L coordinates |
+| 7 | **triangulation** with `calibration/stereo_calib.npz` → `X` (raw) and `X_s` (gap-filled, 6 Hz filtered), in cm, cam L coordinates |
 | 8 | checks: reprojection error (aim 10–30 px; walk1dec8: ~45 px) and bone lengths (should be flat lines) |
 | 9 | interactive 3D (Plotly): one frame, and a frame-by-frame scrubber with Play; saved as `<NAME>_3d_viewer.html` |
 | 10 | saves `<NAME>_3d.csv` (x/y/z per joint, `dropped_L/R` = interpolated frames) |
@@ -163,29 +163,29 @@ Order matters in step 7: clean the 2D points → triangulate → smooth in 3D. D
 with the phone in the same orientation as the takes, then:
 
 ```bash
-mkdir -p calib_phone && ffmpeg -i recordings/phone_board.MOV -vf fps=2 calib_phone/%03d.png
-.venv/bin/python marker_gait.py calibrate --images "calib_phone/*.png" --square 22.92 --out calib_phone.json
+mkdir -p data/calib_phone && ffmpeg -i data/videos/phone_board.MOV -vf fps=2 data/calib_phone/%03d.png
+.venv/bin/python scripts/marker_gait.py calibrate --images "data/calib_phone/*.png" --square 22.92 --out calibration/calib_phone.json
 ```
 
-Until then `calib_iphone_approx.json` (guessed iPhone values) works for side-view angles,
+Until then `calibration/calib_iphone_approx.json` (guessed iPhone values) works for side-view angles,
 which barely depend on the lens values.
 
 **Full marker set** (waist, hip, thigh, shin, ankle, toe): hip, knee and ankle angles.
 
 ```bash
-.venv/bin/python marker_gait.py analyze recordings/RGold.MOV --calib calib_phone.json --static START END
+.venv/bin/python scripts/marker_gait.py analyze data/videos/RGold.MOV --calib calibration/calib_phone.json --static START END
 ```
 
 **Two markers only** (thigh ID 3 + shin ID 4, or 13 + 14 with `--leg l`): knee angle only.
 
 ```bash
-.venv/bin/python marker_gait_knee.py recordings/test2.MOV --calib calib_phone.json --static START END
+.venv/bin/python scripts/marker_gait_knee.py data/videos/test2.MOV --calib calibration/calib_phone.json --static START END
 ```
 
 - `--static START END`: seconds (in the phone video) of standing still with straight legs.
   **Use it**, otherwise the marker zero depends on how the markers sit on the skin (test2 was
   not zeroed and reads −5° to −7° in places).
-- Outputs in `recordings/<video>_markers/` or `recordings/<video>_knee/`: `angles.csv`
+- Outputs in `output/markers/<video>_markers/` or `output/markers/<video>_knee/`: `angles.csv`
   (`knee_angle_r/l` zeroed and filtered, `raw_*`), `markers.csv`, `angles.png`,
   `camera_a_overlay.mp4`.
 - Markers under ~20 px wide or blurred are not decoded; the script reports the detection rate.
@@ -196,10 +196,10 @@ which barely depend on the lens values.
 |---|---|---|
 | notebook steps 12–13 | pipeline knee vs marker knee: lag, r, RMSE, scale refit, per-segment table and plot | step 5 + step 6 |
 | `knee_segments.py` | shared list of the 13 segments and the 31 s offset (walk1dec8 ↔ test2) | – |
-| `compare_knee_segments.py` | marker knee from the rollator view (`walk1dec8/walk1dec8_right_knee/angles.csv`) vs test2, 13 panels → `recordings/test2_knee/compare_walk1dec8.png` | marker_gait_knee on both videos |
-| `side_by_side_knee.py` | 2×2 video (both pose overlays, 3D skeleton, test2 marker overlay) + scrolling knee-angle graph → `recordings/test2_knee/comparison_2x2.mp4` | steps 3, 5, 6 (marker run without `--no-video`) |
+| `compare_knee_segments.py` | marker knee from the rollator view (`output/markers/walk1dec8_right_knee/angles.csv`) vs test2, 13 panels → `output/markers/test2_knee/compare_walk1dec8.png` | marker_gait_knee on both videos |
+| `side_by_side_knee.py` | 2×2 video (both pose overlays, 3D skeleton, test2 marker overlay) + scrolling knee-angle graph → `output/markers/test2_knee/comparison_2x2.mp4` | steps 3, 5, 6 (marker run without `--no-video`) |
 
-For a new recording, update the times in `knee_segments.py` (and `SEGMENTS`, `MARKER_OFFSET`
+For a new recording, update the times in `scripts/knee_segments.py` (and `SEGMENTS`, `MARKER_OFFSET`
 in notebook step 13) from your notes.
 
 ---
@@ -207,17 +207,17 @@ in notebook step 13) from your notes.
 ## Full run for a new take (copy and edit the names)
 
 ```bash
-N=walk1dec8                                   # rollator video name (recordings/$N.mov)
-.venv/bin/python calibrate_stereo.py recordings/calibdec8.mov --square 2.292
-.venv/bin/python split_video.py recordings/$N.mov
+N=walk1dec8                                   # rollator video name (data/videos/$N.mov)
+.venv/bin/python scripts/calibrate_stereo.py data/videos/calibdec8.mov --square 2.292
+.venv/bin/python scripts/split_video.py data/videos/$N.mov
 for S in left right; do
-  .venv/bin/python video_pose_legs.py $N/${N}_$S.mov --out recordings/${N}_${S}_legs
+  .venv/bin/python scripts/video_pose_legs.py data/split/$N/${N}_$S.mov --out output/pose/${N}_${S}_legs
 done
-mkdir -p pipeline_output/$N
+mkdir -p output/pipeline/$N
 for S in left right; do
-  .venv/bin/python lower_body.py recordings/${N}_${S}_legs --out pipeline_output/$N/${N}_${S}_lower_body.csv
+  .venv/bin/python scripts/lower_body.py output/pose/${N}_${S}_legs --out output/pipeline/$N/${N}_${S}_lower_body.csv
 done
-.venv/bin/python marker_gait_knee.py recordings/test2.MOV --calib calib_iphone_approx.json --static START END
+.venv/bin/python scripts/marker_gait_knee.py data/videos/test2.MOV --calib calibration/calib_iphone_approx.json --static START END
 # then: notebook config (DATA_DIR, NAME, START, STAND, MARKER_R, LAG_SEARCH) → Restart & Run All
 ```
 
@@ -283,24 +283,40 @@ about one stride; check it against a sync event.
 
 ## Files
 
+Run every script and the notebook from the repo root (the notebook switches there itself
+when Jupyter starts it in `notebooks/`).
+
+```
+scripts/                  pipeline scripts (below)
+notebooks/                gait_3d_pipeline_interactive.ipynb
+calibration/              stereo_calib.npz, phone lens JSONs, printable checkerboard
+docs/                     knee_marker_timestamps.md
+data/videos/              raw videos: rollator side-by-side, phone marker videos, calibration
+data/split/<name>/        <name>_left.mov, <name>_right.mov (split_video.py)
+output/pose/              RTMPose runs: <name>_<side>_legs/ (video_pose_legs.py)
+output/markers/           marker runs: <video>_knee/, <video>_markers/ (marker_gait*.py)
+output/pipeline/<name>/   lower-body CSVs, 3D CSV and viewer, knee plots (lower_body.py, notebook)
+output/calib_debug/       detected checkerboard corners (calibrate_stereo.py)
+```
+
 | File | Role |
 |---|---|
-| `calibrate_stereo.py` | stereo calibration from a side-by-side checkerboard video |
-| `split_video.py` | side-by-side video → left / right videos |
-| `video_pose_legs.py` | RTMPose on the legs (person detect → leg crop → pose) |
-| `video_pose.py` | RTMPose on the whole frame (older; `video_pose_legs.py` imports its helpers) |
-| `lower_body.py` | keypoints.jsonl → lower-body CSV |
-| `gait_3d_pipeline_interactive.ipynb` | **main notebook**: cleaning, 3D, viewer, knee angles, marker comparison |
-| `marker_gait.py` | phone calibration, recording, full-marker angles |
-| `marker_gait_knee.py` | knee angle from thigh + shin markers only |
-| `knee_segments.py`, `knee_marker_timestamps.md` | segments where the knee markers are visible (walk1dec8 / test2) |
-| `compare_knee_segments.py` | 13-panel marker vs marker comparison |
-| `side_by_side_knee.py` | 2×2 comparison video with scrolling graph |
-| `stereo_calib.npz` | current stereo calibration (calibdec8) |
-| `calib_iphone_approx.json` | guessed iPhone lens values (replace with a real calibration) |
-| `checkerboard_9x6_24mm_A4.pdf` | printable calibration board |
+| `scripts/calibrate_stereo.py` | stereo calibration from a side-by-side checkerboard video |
+| `scripts/split_video.py` | side-by-side video → left / right videos |
+| `scripts/video_pose_legs.py` | RTMPose on the legs (person detect → leg crop → pose) |
+| `scripts/video_pose.py` | RTMPose on the whole frame (older; `video_pose_legs.py` imports its helpers) |
+| `scripts/lower_body.py` | keypoints.jsonl → lower-body CSV |
+| `notebooks/gait_3d_pipeline_interactive.ipynb` | **main notebook**: cleaning, 3D, viewer, knee angles, marker comparison |
+| `scripts/marker_gait.py` | phone calibration, recording, full-marker angles |
+| `scripts/marker_gait_knee.py` | knee angle from thigh + shin markers only |
+| `scripts/knee_segments.py`, `docs/knee_marker_timestamps.md` | segments where the knee markers are visible (walk1dec8 / test2) |
+| `scripts/compare_knee_segments.py` | 13-panel marker vs marker comparison |
+| `scripts/side_by_side_knee.py` | 2×2 comparison video with scrolling graph |
+| `calibration/stereo_calib.npz` | current stereo calibration (calibdec8) |
+| `calibration/calib_iphone_approx.json` | guessed iPhone lens values (replace with a real calibration) |
+| `calibration/calib_phone_dec8.json` | phone lens calibration from 8 Dec |
+| `calibration/checkerboard_9x6_24mm_A4.pdf` | printable calibration board |
 
-Videos (`*.mov`, `*.mp4`) and `recordings/` are not in git: they are large and show people.
-Generated outputs (`pipeline_output/`, `calib_debug/`, marker runs in `walk1dec8/`) are not
-in git either; rerun the steps above to recreate them. Older scripts, notebooks and scratch
-files are kept on the `test` branch.
+`data/` and `output/` are not in git: videos are large and show people, and the outputs are
+regenerated by the steps above. Older scripts, notebooks and scratch files are kept on the
+`test` branch.

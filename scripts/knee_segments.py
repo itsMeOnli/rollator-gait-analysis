@@ -1,4 +1,4 @@
-"""Shared segments from knee_marker_timestamps.md: walk1dec8 times in seconds
+"""Shared segments from docs/knee_marker_timestamps.md: walk1dec8 times in seconds
 where both knee markers are in the frame. test2 time = walk1dec8 time + 31 s."""
 OFFSET = 31.0
 SEGMENTS = [(26.70, 28.30), (32.13, 32.67), (33.23, 33.97), (38.83, 41.47),

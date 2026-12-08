@@ -12,14 +12,14 @@ across the undetected gaps. The chosen clips are shaded and numbered.
 Defaults are walk1dec8 vs test2 over the knee_segments.py clips. Another
 recording, whole video (marker video lags the rollator by 0.45 s):
 
-    python side_by_side_knee.py --name walk2dec8 \
-        --markers recordings/marker_walk2dec8_knee --marker-name marker_walk2dec8 \
+    python scripts/side_by_side_knee.py --name walk2dec8 \
+        --markers output/markers/marker_walk2dec8_knee --marker-name marker_walk2dec8 \
         --offset -0.45 --no-clips
 
 Needs, from earlier steps:
-  recordings/walk1dec8_{left,right}_legs/pose.mp4   (video_pose_legs.py)
-  pipeline_output/walk1dec8/walk1dec8_3d.csv        (gait_3d_pipeline.ipynb)
-  recordings/test2_knee/camera_a_overlay.mp4        (marker_gait_knee.py,
+  output/pose/walk1dec8_{left,right}_legs/pose.mp4  (video_pose_legs.py)
+  output/pipeline/walk1dec8/walk1dec8_3d.csv       (gait_3d_pipeline_interactive.ipynb)
+  output/markers/test2_knee/camera_a_overlay.mp4    (marker_gait_knee.py,
                                                      run without --no-video)
 """
 import argparse
@@ -213,7 +213,7 @@ def parse_args():
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--name', default='walk1dec8',
                    help='rollator recording (pose videos + 3D csv)')
-    p.add_argument('--markers', default='recordings/test2_knee',
+    p.add_argument('--markers', default='output/markers/test2_knee',
                    help='marker_gait_knee.py output folder')
     p.add_argument('--marker-name', default='test2')
     p.add_argument('--offset', type=float, default=OFFSET,
@@ -232,9 +232,9 @@ def parse_args():
 
 def main():
     a = parse_args()
-    pose_l, pose_r = (f'recordings/{a.name}_{s}_legs/pose.mp4'
+    pose_l, pose_r = (f'output/pose/{a.name}_{s}_legs/pose.mp4'
                       for s in ('left', 'right'))
-    df3d = pd.read_csv(f'pipeline_output/{a.name}/{a.name}_3d.csv')
+    df3d = pd.read_csv(f'output/pipeline/{a.name}/{a.name}_3d.csv')
     skel = Skeleton3D(df3d)
     pl, pr, mk = (cv2.VideoCapture(p) for p in
                   (pose_l, pose_r, f'{a.markers}/camera_a_overlay.mp4'))

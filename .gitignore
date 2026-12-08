@@ -3,14 +3,13 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 
-# videos and raw pose runs are large and show people; share them outside git
+# videos and pose runs are large and show people; share them outside git
+data/
+output/
 *.mov
+*.MOV
 *.mp4
-recordings/
 
-# generated outputs (kept locally, regenerate with the pipeline)
-pipeline_output/
-calib_debug/
-walk1dec8/
+# scratch (kept on the test branch)
 .tmp_frames/
 Claude outputs/

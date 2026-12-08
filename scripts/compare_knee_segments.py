@@ -1,5 +1,5 @@
 """Overlay the knee angle of walk1dec8 and test2 over the 13 shared segments
-listed in knee_marker_timestamps.md (test2 time = walk1dec8 time + 31 s)."""
+listed in docs/knee_marker_timestamps.md (test2 time = walk1dec8 time + 31 s)."""
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -9,8 +9,8 @@ import pandas as pd
 from knee_segments import OFFSET, SEGMENTS
 
 
-A = pd.read_csv('walk1dec8/walk1dec8_right_knee/angles.csv')
-B = pd.read_csv('recordings/test2_knee/angles.csv')
+A = pd.read_csv('output/markers/walk1dec8_right_knee/angles.csv')
+B = pd.read_csv('output/markers/test2_knee/angles.csv')
 COL = 'knee_angle_r'
 
 fig, axes = plt.subplots(5, 3, figsize=(15, 16))
@@ -34,7 +34,7 @@ for ax in axes[-2:].flat:
 fig.suptitle('Knee angle, thigh+shin markers: walk1dec8 (right view) vs test2',
              y=0.995)
 fig.tight_layout()
-fig.savefig('recordings/test2_knee/compare_walk1dec8.png', dpi=110)
+fig.savefig('output/markers/test2_knee/compare_walk1dec8.png', dpi=110)
 
 print('segment  frames_both_valid  mean_abs_diff_deg  corr')
 for k, (s, e) in enumerate(SEGMENTS, 1):
