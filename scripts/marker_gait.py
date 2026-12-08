@@ -278,7 +278,7 @@ def signed_angle(a, b):
     return np.degrees(np.arctan2(cross, dot))
 
 
-def detect_video(video, K, dist, sizes, every_px_warn=20):
+def detect_video(video, K, dist, sizes, every_px_warn=20, remap=None):
     import pandas as pd
     detector = make_detector()
     cap = cv2.VideoCapture(video)
@@ -295,6 +295,7 @@ def detect_video(video, K, dist, sizes, every_px_warn=20):
         if ids is not None:
             for c, i in zip(corners, ids.ravel()):
                 i = int(i)
+                i = (remap or {}).get(i, i)  # marker worn in another place
                 if i not in sizes:
                     continue
                 c = c.reshape(4, 2)
@@ -387,7 +388,11 @@ def cmd_analyze(a):
     out = a.out or os.path.join('output/markers', os.path.basename(stem) + '_markers')
     os.makedirs(out, exist_ok=True)
 
-    df, n, fps = detect_video(a.video, K, dist, sizes)
+    remap = dict(map(int, r.split('=')) for r in a.remap)
+    if remap:
+        print('Treating marker IDs as: ' + ', '.join(
+            f'{k} -> {v}' for k, v in remap.items()))
+    df, n, fps = detect_video(a.video, K, dist, sizes, remap=remap)
     if len(df) == 0:
         raise SystemExit('No markers were detected in any frame. They are '
                          'probably too small or blurred in this video: film '
@@ -563,6 +568,9 @@ def main():
                     help='low-pass cutoff in Hz (default 6)')
     an.add_argument('--max-gap', type=int, default=5,
                     help='fill marker dropouts up to this many frames')
+    an.add_argument('--remap', nargs='+', default=[], metavar='WORN=AS',
+                    help='use a marker in another place, e.g. 13=3 when the '
+                    'left thigh marker was strapped to the right thigh')
     an.add_argument('--out')
     an.add_argument('--no-video', action='store_true')
 

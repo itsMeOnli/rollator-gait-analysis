@@ -182,6 +182,12 @@ which barely depend on the lens values.
 .venv/bin/python scripts/marker_gait_knee.py data/videos/test2.MOV --calib calibration/calib_phone.json --static START END
 ```
 
+- `--remap WORN=AS` (`marker_gait.py`) / `--thigh-id`, `--shin-id` (`marker_gait_knee.py`): use a
+  marker worn in another place, e.g. `--remap 13=3` when the left thigh marker was on the right thigh
+  (marker_walk2dec8).
+- Phone calibration: the board must cover the whole frame, corners included. If it only covers a
+  patch, fitted distortion blows up at the edges (marker_walk2dec8: the ankle marker moved 140 px,
+  knee read −150°); `calibration/calib_phone_dec8.json` therefore has distortion fixed at 0.
 - `--static START END`: seconds (in the phone video) of standing still with straight legs.
   **Use it**, otherwise the marker zero depends on how the markers sit on the skin (test2 was
   not zeroed and reads −5° to −7° in places).
@@ -197,6 +203,7 @@ which barely depend on the lens values.
 | notebook steps 12–13 | pipeline knee vs marker knee: lag, r, RMSE, scale refit, per-segment table and plot | step 5 + step 6 |
 | `knee_segments.py` | shared list of the 13 segments and the 31 s offset (walk1dec8 ↔ test2) | – |
 | `compare_knee_segments.py` | marker knee from the rollator view (`output/markers/walk1dec8_right_knee/angles.csv`) vs test2, 13 panels → `output/markers/test2_knee/compare_walk1dec8.png` | marker_gait_knee on both videos |
+| `compare_joints_3d.py` | 3D hip (approx.: thigh vs camera vertical, no trunk in 3D) and knee vs the full marker set, zeroed on standing: r, RMSE, bias, scale fit → `output/pipeline/<name>/<name>_joints_vs_markers.png` | step 5 + `marker_gait.py analyze` |
 | `side_by_side_knee.py` | 2×2 video (both pose overlays, 3D skeleton, test2 marker overlay) + scrolling knee-angle graph → `output/markers/test2_knee/comparison_2x2.mp4` | steps 3, 5, 6 (marker run without `--no-video`) |
 
 For a new recording, update the times in `scripts/knee_segments.py` (and `SEGMENTS`, `MARKER_OFFSET`
@@ -311,10 +318,11 @@ output/calib_debug/       detected checkerboard corners (calibrate_stereo.py)
 | `scripts/marker_gait_knee.py` | knee angle from thigh + shin markers only |
 | `scripts/knee_segments.py`, `docs/knee_marker_timestamps.md` | segments where the knee markers are visible (walk1dec8 / test2) |
 | `scripts/compare_knee_segments.py` | 13-panel marker vs marker comparison |
-| `scripts/side_by_side_knee.py` | 2×2 comparison video with scrolling graph |
+| `scripts/side_by_side_knee.py` | 2×2 comparison video with scrolling graph (`--joints hip knee`, `--stand` for the full marker set) |
+| `scripts/compare_joints_3d.py` | 3D hip/knee vs full marker set: stats and plot |
 | `calibration/stereo_calib.npz` | current stereo calibration (calibdec8) |
 | `calibration/calib_iphone_approx.json` | guessed iPhone lens values (replace with a real calibration) |
-| `calibration/calib_phone_dec8.json` | phone lens calibration from 8 Dec |
+| `calibration/calib_phone_dec8.json` | phone lens calibration from 8 Dec (focal length/centre only, distortion 0) |
 | `calibration/checkerboard_9x6_24mm_A4.pdf` | printable calibration board |
 
 `data/` and `output/` are not in git: videos are large and show people, and the outputs are
