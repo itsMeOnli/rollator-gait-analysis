@@ -9,12 +9,21 @@ in the centre and the curves slide past, +-2 s visible. It shows the 3D angle,
 and the marker angle only where both markers were detected, with dotted lines
 across the undetected gaps. The chosen clips are shaded and numbered.
 
+Defaults are walk1dec8 vs test2 over the knee_segments.py clips. Another
+recording, whole video (marker video lags the rollator by 0.45 s):
+
+    python side_by_side_knee.py --name walk2dec8 \
+        --markers recordings/marker_walk2dec8_knee --marker-name marker_walk2dec8 \
+        --offset -0.45 --no-clips
+
 Needs, from earlier steps:
   recordings/walk1dec8_{left,right}_legs/pose.mp4   (video_pose_legs.py)
   pipeline_output/walk1dec8/walk1dec8_3d.csv        (gait_3d_pipeline.ipynb)
   recordings/test2_knee/camera_a_overlay.mp4        (marker_gait_knee.py,
                                                      run without --no-video)
 """
+import argparse
+
 import cv2
 import matplotlib
 matplotlib.use('Agg')
@@ -24,12 +33,6 @@ import pandas as pd
 
 from knee_segments import OFFSET, SEGMENTS
 
-POSE_L = 'recordings/walk1dec8_left_legs/pose.mp4'
-POSE_R = 'recordings/walk1dec8_right_legs/pose.mp4'
-CSV_3D = 'pipeline_output/walk1dec8/walk1dec8_3d.csv'
-MARKERS = 'recordings/test2_knee/camera_a_overlay.mp4'
-ANGLES = 'recordings/test2_knee/angles.csv'
-OUT = 'recordings/test2_knee/comparison_2x2.mp4'
 GRAPH_W = 1200  # graph panel width; it is 1920 tall like the 2x2
 W, H = 540, 960  # each panel; the video is 1080 x 1920
 VIEW = dict(elev=12, azim=-35)  # 3D camera angle
@@ -129,8 +132,9 @@ class KneeGraph:
 
     HALF_WIN = 2.0  # seconds shown either side of the current time
 
-    def __init__(self, df3d, angles, fps):
-        self.fps = fps
+    def __init__(self, df3d, angles, fps, offset, segments, a):
+        self.fps, self.offset = fps, offset
+        self.tm = angles['time'].to_numpy()  # marker video time
         d = df3d.drop_duplicates('video_frame').set_index('video_frame')
         n = int(d.index.max()) + 1
         a3 = pd.Series(knee_angle_3d(d, 'right'), index=d.index) \
@@ -138,13 +142,13 @@ class KneeGraph:
         self.a3 = a3.to_numpy()
         self.am = angles['knee_angle_r'].to_numpy()  # NaN = not detected
         t3 = np.arange(n) / fps
-        tm = angles['time'].to_numpy() - OFFSET
+        tm = self.tm - offset
         mk = pd.Series(self.am, index=tm)
         dotted = mk.interpolate(limit_area='inside')
 
         # fixed y range from the selected clips only, so outliers elsewhere
         # in the 3D do not squash the curves
-        in_clip = lambda t: np.any([(t >= s) & (t <= e) for s, e in SEGMENTS],
+        in_clip = lambda t: np.any([(t >= s) & (t <= e) for s, e in segments],
                                    0)
         vals = np.r_[self.a3[in_clip(t3)], self.am[in_clip(tm)]]
         lo, hi = np.nanpercentile(vals, [1, 99])
@@ -156,10 +160,10 @@ class KneeGraph:
         ax.plot(dotted.index, dotted.values, ':', color='tab:green', lw=2.5,
                 label='markers, interpolated (not detected)')
         ax.plot(tm, self.am, '-o', color='tab:green', lw=2.5, ms=4,
-                label='markers (test2, detected only)')
+                label=f'markers ({a.marker_name}, detected only)')
         ax.plot(t3, self.a3, '-o', color='tab:red', lw=2.5, ms=4,
-                label='3D (walk1dec8)')
-        for k, (s_, e_) in enumerate(SEGMENTS, 1):
+                label=f'3D ({a.name})')
+        for k, (s_, e_) in enumerate(segments if a.clips else [], 1):
             ax.axvspan(s_, e_, color='gold', alpha=0.35, lw=0,
                        label='selected clips' if k == 1 else None)
             for x in (s_, e_):
@@ -174,16 +178,17 @@ class KneeGraph:
                                fontsize=16, family='monospace', va='bottom',
                                bbox=dict(fc='white', ec='0.6', alpha=0.9))
         ax.set_ylim(lo - pad, hi + pad)
-        ax.set_xlabel('walk1dec8 time (s)   [test2 time = this + 31 s]',
-                      fontsize=15)
+        ax.set_xlabel(f'{a.name} time (s)   [{a.marker_name} time = this '
+                      f'{offset:+g} s]', fontsize=15)
         ax.set_ylabel('knee flexion (deg)', fontsize=15)
         ax.tick_params(labelsize=14)
         ax.grid(alpha=0.3)
         ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.01), ncol=2,
                   fontsize=13, frameon=False)
 
-    def frame(self, f_walk, f_test2):
+    def frame(self, f_walk):
         t = f_walk / self.fps
+        f_test2 = int(np.argmin(np.abs(self.tm - (t + self.offset))))
         self.ax.set_xlim(t - self.HALF_WIN, t + self.HALF_WIN)
         self.cursor.set_xdata([t, t])
         txt = []
@@ -203,36 +208,80 @@ class KneeGraph:
             np.asarray(self.fig.canvas.buffer_rgba())[..., :3][..., ::-1])
 
 
+def parse_args():
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--name', default='walk1dec8',
+                   help='rollator recording (pose videos + 3D csv)')
+    p.add_argument('--markers', default='recordings/test2_knee',
+                   help='marker_gait_knee.py output folder')
+    p.add_argument('--marker-name', default='test2')
+    p.add_argument('--offset', type=float, default=OFFSET,
+                   help='marker video time = rollator time + this (s)')
+    p.add_argument('--clips', action=argparse.BooleanOptionalAction,
+                   default=True, help='use the segments in knee_segments.py; '
+                   '--no-clips plays the whole video')
+    p.add_argument('--out', help='default: <markers>/comparison_2x2.mp4, or '
+                   'comparison_<name>.mp4 when --name is not walk1dec8')
+    a = p.parse_args()
+    if a.out is None:
+        a.out = f'{a.markers}/comparison_2x2.mp4' if a.name == 'walk1dec8' \
+            else f'{a.markers}/comparison_{a.name}.mp4'
+    return a
+
+
 def main():
-    df3d = pd.read_csv(CSV_3D)
+    a = parse_args()
+    pose_l, pose_r = (f'recordings/{a.name}_{s}_legs/pose.mp4'
+                      for s in ('left', 'right'))
+    df3d = pd.read_csv(f'pipeline_output/{a.name}/{a.name}_3d.csv')
     skel = Skeleton3D(df3d)
-    pl, pr, mk = (cv2.VideoCapture(p) for p in (POSE_L, POSE_R, MARKERS))
+    pl, pr, mk = (cv2.VideoCapture(p) for p in
+                  (pose_l, pose_r, f'{a.markers}/camera_a_overlay.mp4'))
     fps = pl.get(cv2.CAP_PROP_FPS) or 30
-    graph = KneeGraph(df3d, pd.read_csv(ANGLES), fps)
-    writer = cv2.VideoWriter(OUT, cv2.VideoWriter_fourcc(*'mp4v'), fps,
+    fps_m = mk.get(cv2.CAP_PROP_FPS) or 30
+    n_walk = int(pl.get(cv2.CAP_PROP_FRAME_COUNT))
+    t0 = df3d['video_frame'].min() / fps  # pipeline START cut
+    segments = SEGMENTS if a.clips else \
+        [(t0, min(n_walk / fps, (mk.get(cv2.CAP_PROP_FRAME_COUNT) - 1)
+                  / fps_m - a.offset))]
+    graph = KneeGraph(df3d, pd.read_csv(f'{a.markers}/angles.csv'), fps,
+                      a.offset, segments, a)
+    writer = cv2.VideoWriter(a.out, cv2.VideoWriter_fourcc(*'mp4v'), fps,
                              (2 * W + GRAPH_W, 2 * H))
-    for k, (s, e) in enumerate(SEGMENTS, 1):
+    for k, (s, e) in enumerate(segments, 1):
         f0 = round(s * fps)
-        g0 = round((s + OFFSET) * fps)
         pl.set(cv2.CAP_PROP_POS_FRAMES, f0)
         pr.set(cv2.CAP_PROP_POS_FRAMES, f0)
-        mk.set(cv2.CAP_PROP_POS_FRAMES, g0)
+        g_next = max(0, round((s + a.offset) * fps_m))  # next marker frame
+        mk.set(cv2.CAP_PROP_POS_FRAMES, g_next)
+        m = None
         for i in range(round((e - s) * fps)):
-            ok = [c.read() for c in (pl, pr, mk)]
-            if not all(o for o, _ in ok):
+            ok = [c.read() for c in (pl, pr)]
+            # marker video can have another frame rate: read up to the
+            # frame closest in time
+            g = round((s + i / fps + a.offset) * fps_m)
+            while g_next <= g:
+                okm, fm = mk.read()
+                g_next += 1
+                if okm:
+                    m = fm
+            if not all(o for o, _ in ok) or m is None:
                 break
-            a, b, m = (fit(f) for _, f in ok)
+            (pa, pb), mm = (fit(f) for _, f in ok), fit(m)
             c = skel.render(f0 + i)
             t = s + i / fps
-            put_label(a, f'walk1dec8 left cam  #{k}  {t:6.2f} s')
-            put_label(b, 'walk1dec8 right cam')
-            put_label(c, 'walk1dec8 3D (blue left, red right)', dark=True)
-            put_label(m, f'test2 markers  {t + OFFSET:6.2f} s')
-            grid = np.vstack([np.hstack([a, b]), np.hstack([c, m])])
-            writer.write(np.hstack([grid, graph.frame(f0 + i, g0 + i)]))
-        print(f'segment {k}/{len(SEGMENTS)} done', flush=True)
+            put_label(pa, f'{a.name} left cam  #{k}  {t:6.2f} s')
+            put_label(pb, f'{a.name} right cam')
+            put_label(c, f'{a.name} 3D (blue left, red right)', dark=True)
+            put_label(mm, f'{a.marker_name} markers  {t + a.offset:6.2f} s')
+            grid = np.vstack([np.hstack([pa, pb]), np.hstack([c, mm])])
+            writer.write(np.hstack([grid, graph.frame(f0 + i)]))
+            if i % 300 == 0:
+                print(f'  {t:6.1f} s', flush=True)
+        print(f'segment {k}/{len(segments)} done', flush=True)
     writer.release()
-    print('Saved', OUT)
+    print('Saved', a.out)
 
 
 if __name__ == '__main__':
