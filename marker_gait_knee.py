@@ -19,6 +19,8 @@ marker_gait.py, then:
     python marker_gait_knee.py take_01.avi --calib calib.json --static 0 3
 
   --leg l          use IDs 13 and 14 instead of 3 and 4
+  --thigh-id/--shin-id   use other marker IDs, e.g. --thigh-id 13 when the
+                   left thigh marker was strapped to the right thigh
   --facing         right / left = which way the subject faces in the image.
                    Default auto: the sign that makes the knee bend positive.
   --calib          optional; removes lens distortion from the marker corners.
@@ -115,7 +117,9 @@ def cmd_analyze(a):
     if a.calib:
         K, dist, calib_size = load_calib(a.calib)
     off = LEG_OFFSET[a.leg]
-    thigh_id, shin_id = THIGH_ID + off, SHIN_ID + off
+    thigh_id = THIGH_ID + off if a.thigh_id is None else a.thigh_id
+    shin_id = SHIN_ID + off if a.shin_id is None else a.shin_id
+    print(f'Thigh marker ID {thigh_id}, shin marker ID {shin_id}')
     stem = os.path.splitext(a.video)[0]
     out = a.out or stem + '_knee'
     os.makedirs(out, exist_ok=True)
@@ -249,6 +253,10 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('video')
     p.add_argument('--leg', choices=list(LEG_OFFSET), default='r')
+    p.add_argument('--thigh-id', type=int,
+                   help='override the thigh marker ID (e.g. 13 if the left '
+                        'thigh marker was worn on the right leg)')
+    p.add_argument('--shin-id', type=int, help='override the shin marker ID')
     p.add_argument('--calib', help='calib.json from marker_gait.py calibrate')
     p.add_argument('--static', type=float, nargs=2, metavar=('START', 'END'),
                    help='seconds of standing still, used to zero the angle')
