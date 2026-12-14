@@ -29,6 +29,8 @@ Needs, from earlier steps:
                                                      run without --no-video)
 """
 import argparse
+import json
+import os
 
 import cv2
 import matplotlib
@@ -269,7 +271,11 @@ def main():
                   (pose_l, pose_r, f'{a.markers}/camera_a_overlay.mp4'))
     fps = pl.get(cv2.CAP_PROP_FPS) or 30
     fps_m = mk.get(cv2.CAP_PROP_FPS) or 30
-    n_walk = int(pl.get(cv2.CAP_PROP_FRAME_COUNT))
+    # pose.mp4 starts at --skip-seconds of video_pose_legs.py, not at 0
+    meta = os.path.join(os.path.dirname(pose_l), 'meta.json')
+    skip = round(json.load(open(meta)).get('skipped_seconds', 0) * fps) \
+        if os.path.isfile(meta) else 0
+    n_walk = int(pl.get(cv2.CAP_PROP_FRAME_COUNT)) + skip
     t0 = df3d['video_frame'].min() / fps  # pipeline START cut
     segments = SEGMENTS if a.clips else \
         [(t0, min(n_walk / fps, (mk.get(cv2.CAP_PROP_FRAME_COUNT) - 1)
@@ -280,8 +286,8 @@ def main():
                              (2 * W + GRAPH_W, 2 * H))
     for k, (s, e) in enumerate(segments, 1):
         f0 = round(s * fps)
-        pl.set(cv2.CAP_PROP_POS_FRAMES, f0)
-        pr.set(cv2.CAP_PROP_POS_FRAMES, f0)
+        pl.set(cv2.CAP_PROP_POS_FRAMES, f0 - skip)
+        pr.set(cv2.CAP_PROP_POS_FRAMES, f0 - skip)
         g_next = max(0, round((s + a.offset) * fps_m))  # next marker frame
         mk.set(cv2.CAP_PROP_POS_FRAMES, g_next)
         m = None
