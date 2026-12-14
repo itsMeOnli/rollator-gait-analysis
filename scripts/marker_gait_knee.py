@@ -58,15 +58,17 @@ def circular_mean(deg):
     return np.degrees(np.angle(np.exp(1j * np.radians(deg)).mean()))
 
 
-def detect_video(video, K, dist, want):
+def detect_video(video, K, dist, want, every=1):
     import pandas as pd
     detector = make_detector()
     cap = cv2.VideoCapture(video)
     if not cap.isOpened():
         raise SystemExit(f'Could not open {video}')
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    fps = (cap.get(cv2.CAP_PROP_FPS) or 30) / every
     rows, seen, n = [], set(), 0
     while True:
+        for _ in range(every - 1):  # --every: skip frames, decode only 1 in N
+            cap.grab()
         ok, frame = cap.read()
         if not ok:
             break
@@ -124,7 +126,7 @@ def cmd_analyze(a):
     out = a.out or os.path.join('output/markers', os.path.basename(stem) + '_knee')
     os.makedirs(out, exist_ok=True)
 
-    df, n, fps = detect_video(a.video, K, dist, {thigh_id, shin_id})
+    df, n, fps = detect_video(a.video, K, dist, {thigh_id, shin_id}, a.every)
     if a.calib:
         cap = cv2.VideoCapture(a.video)
         size = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
@@ -187,7 +189,8 @@ def cmd_analyze(a):
     plot_angle(angles, a.leg, os.path.join(out, 'angles.png'))
     if not a.no_video:
         draw_overlay(a.video, df, angles, a.leg, thigh_id, shin_id,
-                     os.path.join(out, 'camera_a_overlay.mp4'), fps)
+                     os.path.join(out, 'camera_a_overlay.mp4'), fps,
+                     a.every)
     print(f'\nSaved to {out}')
 
 
@@ -207,7 +210,8 @@ def plot_angle(angles, leg, path):
     plt.close(fig)
 
 
-def draw_overlay(video, df, angles, leg, thigh_id, shin_id, path, fps):
+def draw_overlay(video, df, angles, leg, thigh_id, shin_id, path, fps,
+                 every=1):
     cap = cv2.VideoCapture(video)
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -219,6 +223,8 @@ def draw_overlay(video, df, angles, leg, thigh_id, shin_id, path, fps):
     col = f'knee_angle_{leg}'
     n = 0
     while True:
+        for _ in range(every - 1):
+            cap.grab()
         ok, frame = cap.read()
         if not ok:
             break
@@ -266,6 +272,10 @@ def main():
                    help='low-pass cutoff in Hz (default 6)')
     p.add_argument('--max-gap', type=int, default=5,
                    help='fill marker dropouts up to this many frames')
+    p.add_argument('--every', type=int, default=1,
+                   help='use every Nth frame (e.g. 4 for a 120 fps video -> '
+                        '30 fps); frame numbers and fps in the outputs are '
+                        'those of the reduced video')
     p.add_argument('--out')
     p.add_argument('--no-video', action='store_true')
     cmd_analyze(p.parse_args())

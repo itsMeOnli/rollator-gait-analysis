@@ -76,6 +76,11 @@ def main():
     p.add_argument('--lag', type=float, default=0.45,
                    help='rollator time = marker time + lag (s)')
     p.add_argument('--leg', choices=['r', 'l'], default='r')
+    p.add_argument('--joints', nargs='+', default=list(JOINTS),
+                   choices=list(JOINTS), help='knee only for a '
+                   'marker_gait_knee.py (two-marker) folder')
+    p.add_argument('--out', help='plot path; default output/pipeline/<name>/'
+                   '<name>_joints_vs_markers.png')
     a = p.parse_args()
     side = 'right' if a.leg == 'r' else 'left'
 
@@ -89,10 +94,11 @@ def main():
     print(f'lag check on the knee: best {lag:.3f} s (r {r:.3f}); using '
           f'--lag {a.lag}')
 
-    fig, axes = plt.subplots(len(JOINTS), 2, figsize=(18, 4.2 * len(JOINTS)),
+    fig, axes = plt.subplots(len(a.joints), 2, squeeze=False,
+                             figsize=(18, 4.2 * len(a.joints)),
                              gridspec_kw=dict(width_ratios=(4, 1)))
     rows = []
-    for (ax, sc), j in zip(axes, JOINTS):
+    for (ax, sc), j in zip(axes, a.joints):
         col = f'{j}_angle_{a.leg}'
         gold = mk[col].to_numpy(float) if col in mk else np.full(len(mk), np.nan)
         g = np.interp(t, tm + a.lag, gold, left=np.nan, right=np.nan)
@@ -132,7 +138,7 @@ def main():
     axes[-1, 0].set_xlabel(f'{a.name} time (s)   [marker time = this - '
                            f'{a.lag} s]')
     fig.tight_layout()
-    out = f'output/pipeline/{a.name}/{a.name}_joints_vs_markers.png'
+    out = a.out or f'output/pipeline/{a.name}/{a.name}_joints_vs_markers.png'
     fig.savefig(out, dpi=110)
     pd.set_option('display.width', 200)
     print(pd.DataFrame(rows).set_index('joint').round(2))

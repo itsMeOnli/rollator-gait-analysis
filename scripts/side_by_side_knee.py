@@ -61,7 +61,15 @@ def put_label(img, text, dark=False):
 
 
 def fit(frame):
-    return cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
+    """Scale into a W x H panel, keeping the aspect ratio (black bars)."""
+    h, w = frame.shape[:2]
+    s = min(W / w, H / h)
+    img = cv2.resize(frame, (round(w * s), round(h * s)),
+                     interpolation=cv2.INTER_AREA)
+    out = np.zeros((H, W, 3), np.uint8)
+    y, x = (H - img.shape[0]) // 2, (W - img.shape[1]) // 2
+    out[y:y + img.shape[0], x:x + img.shape[1]] = img
+    return out
 
 
 class Skeleton3D:
@@ -126,7 +134,8 @@ class JointGraph:
         self.tm = angles['time'].to_numpy()  # marker video time
         d = df3d.drop_duplicates('video_frame').set_index('video_frame')
         n = int(d.index.max()) + 1
-        raw = angles_3d(d, 'right')
+        side = 'right' if a.leg == 'r' else 'left'
+        raw = angles_3d(d, side)
         if a.stand:  # zero the 3D on standing, like the markers
             td = d['time'].to_numpy(float)
             m = (td >= a.stand[0]) & (td <= a.stand[1])
@@ -134,7 +143,8 @@ class JointGraph:
         # NaN where the pipeline dropped a frame / a marker was not detected
         self.a3 = {j: pd.Series(raw[j], index=d.index).reindex(np.arange(n))
                    .to_numpy() for j in self.joints}
-        self.am = {j: angles[f'{j}_angle_r'].to_numpy() for j in self.joints}
+        self.am = {j: angles[f'{j}_angle_{a.leg}'].to_numpy()
+                   for j in self.joints}
         t3 = np.arange(n) / fps
         tm = self.tm - offset
         in_clip = lambda t: np.any([(t >= s) & (t <= e) for s, e in segments],
@@ -230,6 +240,9 @@ def parse_args():
     p.add_argument('--joints', nargs='+', default=['knee'],
                    choices=['hip', 'knee'], help='graphs, top to bottom; hip '
                    'needs a marker_gait.py (full marker set) folder')
+    p.add_argument('--leg', choices=['r', 'l'], default='r')
+    p.add_argument('--csv3d', help='3D csv; default '
+                   'output/pipeline/<name>/<name>_3d.csv')
     p.add_argument('--stand', type=float, nargs=2, metavar=('START', 'END'),
                    help='zero the 3D angles on this standing window '
                    '(rollator time); default: raw 3D')
@@ -249,7 +262,8 @@ def main():
     a = parse_args()
     pose_l, pose_r = (f'output/pose/{a.name}_{s}_legs/pose.mp4'
                       for s in ('left', 'right'))
-    df3d = pd.read_csv(f'output/pipeline/{a.name}/{a.name}_3d.csv')
+    df3d = pd.read_csv(a.csv3d or
+                       f'output/pipeline/{a.name}/{a.name}_3d.csv')
     skel = Skeleton3D(df3d)
     pl, pr, mk = (cv2.VideoCapture(p) for p in
                   (pose_l, pose_r, f'{a.markers}/camera_a_overlay.mp4'))
@@ -287,9 +301,10 @@ def main():
             c = skel.render(f0 + i)
             for r, (j, (v3, _)) in enumerate(graph.values(f0 + i).items()):
                 if np.isfinite(v3):
-                    cv2.putText(c, f'R {j} {v3:5.1f} deg', (12, 55 + 55 * r),
-                                cv2.FONT_HERSHEY_SIMPLEX, 1.4, (40, 40, 220),
-                                4)
+                    cv2.putText(c, f'{a.leg.upper()} {j} {v3:5.1f} deg',
+                                (12, 55 + 55 * r), cv2.FONT_HERSHEY_SIMPLEX,
+                                1.4, (40, 40, 220) if a.leg == 'r'
+                                else (200, 120, 30), 4)
             t = s + i / fps
             put_label(pa, f'{a.name} left cam  #{k}  {t:6.2f} s')
             put_label(pb, f'{a.name} right cam')

@@ -21,6 +21,11 @@ import numpy as np
 CRIT = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 1e-3)
 
 
+_FIX_REST = cv2.CALIB_ZERO_TANGENT_DIST | cv2.CALIB_FIX_K3
+LENS = {'full': 0,
+        'k1k2': _FIX_REST,
+        'k1': _FIX_REST | cv2.CALIB_FIX_K2}
+
 def find_corners(gray, board, scale=0.5):
     """Detect on a downscaled image (fast), then refine at full resolution."""
     small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
@@ -97,6 +102,9 @@ def main():
     p.add_argument('--max-views', type=int, default=40, help='max frames used per calibration')
     p.add_argument('--out', default='calibration/stereo_calib.npz')
     p.add_argument('--debug-dir', default='output/calib_debug')
+    p.add_argument('--lens', choices=list(LENS), default='full',
+                   help='distortion terms fitted. full = k1 k2 p1 p2 k3; use k1k2 or k1 when the '
+                        'board did not reach the image edges (otherwise k3 blows up there)')
     a = p.parse_args()
 
     board = (a.cols, a.rows)
@@ -112,7 +120,8 @@ def main():
     K, D, err = {}, {}, {}
     for side in 'LR':
         views = spread(single[side], a.max_views)
-        err[side], K[side], D[side], _, _ = cv2.calibrateCamera([objp] * len(views), views, size, None, None)
+        err[side], K[side], D[side], _, _ = cv2.calibrateCamera([objp] * len(views), views, size, None,
+                                                                np.zeros(5), flags=LENS[a.lens])
         print(f'cam {side}: {len(views)} views, error {err[side]:.2f} px, '
               f'focal {K[side][0, 0]:.0f} px, center ({K[side][0, 2]:.0f}, {K[side][1, 2]:.0f})')
 
