@@ -213,10 +213,22 @@ What to look at first in the PNG and the printout:
 | `--thr`, `--pad`, `--scale` | `0.3`, `2`, `0.59` | as `THR`, `PAD`, `SCALE` in the notebook |
 | `--sides` | both | e.g. `--sides right` to fit one leg only (faster) |
 
-**Comparing with the markers.** The notebook's steps 12–13 compare only its own curve. To compare
-the fit: load `<name>_angles_fit.csv` and use `knee_<side>_fit_zeroed` (or `_corrected`) in place
-of `KNEE_ZERO[side]`, with the lag the notebook found for the same recording. The file also holds
-`knee_<side>_dlt_bw_zeroed`, so both are scored on exactly the same frames.
+**Notebook.** `notebooks/gait_3d_pipeline_v2.ipynb` runs the same fit step by step (config cell =
+the same values as the v1 notebook, plus the fit settings), shows bone lengths, residuals and knee
+angles, writes the same two CSVs, and compares v1 and v2 with the markers (step 8).
+
+**v1 vs v2 vs markers in one figure** (run the v1 notebook and the fit first; lags = rollator time −
+marker time, as the notebook's step 12 finds them):
+
+```bash
+.venv/bin/python scripts/compare_v1_v2_markers.py --name walk1Dec15 --stand 75 79 \
+    --markers-l output/markers/leftWalk1Dec15_markers  --lag-l 14.67 \
+    --markers-r output/markers/rightWalk1Dec15_markers --lag-r 21.37 --joints knee hip
+```
+
+Writes `output/pipeline/<name>/<name>_v1_v2_markers.png` (whole walk, a `--zoom` window, scatter
+against the markers) and prints r, RMSE (unscaled and at `--scale`) and the least-squares scale per
+leg and version.
 
 ## 6. Marker reference (phone videos)
 
@@ -358,7 +370,7 @@ when Jupyter starts it in `notebooks/`).
 
 ```
 scripts/                  pipeline scripts (below)
-notebooks/                gait_3d_pipeline_interactive.ipynb
+notebooks/                gait_3d_pipeline_interactive.ipynb (v1), gait_3d_pipeline_v2.ipynb
 calibration/              stereo_calib.npz, phone lens JSONs, printable checkerboard
 docs/                     knee_marker_timestamps.md, skeleton_fit.md
 data/videos/              raw videos: rollator side-by-side, phone marker videos, calibration
@@ -379,6 +391,8 @@ output/calib_debug/       detected checkerboard corners (calibrate_stereo.py)
 | `scripts/lower_body.py` | keypoints.jsonl → lower-body CSV |
 | `notebooks/gait_3d_pipeline_interactive.ipynb` | **main notebook**: cleaning, 3D, viewer, knee angles, marker comparison |
 | `scripts/skeleton_fit.py`, `docs/skeleton_fit.md` | experimental v2: rigid leg model fitted to both views (section 5b) |
+| `notebooks/gait_3d_pipeline_v2.ipynb` | v2 step by step: fit, checks, knee angles, v1 vs v2 vs markers |
+| `scripts/compare_v1_v2_markers.py` | v1 vs v2 vs markers, both legs, one figure + score table |
 | `scripts/marker_gait.py` | phone calibration, recording, full-marker angles |
 | `scripts/marker_gait_knee.py` | knee angle from thigh + shin markers only |
 | `scripts/knee_segments.py`, `docs/knee_marker_timestamps.md` | segments where the knee markers are visible (walk1dec8 / test2) |
