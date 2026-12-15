@@ -14,6 +14,7 @@ angles.
  4 lower_body.py       → output/pipeline/<name>/*_lower_body.csv
  5 notebooks/gait_3d_pipeline_interactive.ipynb ──── steps 12–13 compare ──┘
        → <name>_3d.csv, 3D viewer, knee angles, knee_vs_markers.png
+ 5b skeleton_fit.py    → output/skeleton_fit/<name>/ (experimental v2: rigid leg model fitted to both views)
  7 side_by_side_knee.py → 2x2 comparison video (optional)
 ```
 
@@ -157,6 +158,66 @@ What the steps do:
 Order matters in step 7: clean the 2D points → triangulate → smooth in 3D. Do not smooth the
 2D points first.
 
+## 5b. Skeleton fit (v2, experimental)
+
+`scripts/skeleton_fit.py` is a second way to get from the two lower-body CSVs to 3D knee angles.
+It fits a stick model of each leg to both camera views at once: thigh, shank and foot have fixed
+lengths, and per frame the hip position and the three bone directions are moved until the model
+projects onto the RTMPose points in both cameras (confidence-weighted). Bone lengths therefore stay
+constant, and a point seen by only one camera still counts. Method, defaults and results:
+[`docs/skeleton_fit.md`](docs/skeleton_fit.md).
+
+**Status:** on walk2dec8 and walk1dec8 it is **not yet better** than the notebook
+(walk2dec8 RMSE 9.8° vs 7.8°). It does need a scale closer to 1.0 (0.66 vs 0.59). Run it next to the
+notebook, not instead of it.
+
+**Order.** It needs only steps 1–4 (calibration + the two `_lower_body.csv` files). It does not need
+the notebook and does not read any marker files. Use the same times you put in the notebook
+config: `--start`/`--end` = `START`/`END`, `--stand` = `STAND` (all in rollator video seconds).
+
+```bash
+# 1-4 as usual, then:
+.venv/bin/python scripts/skeleton_fit.py --name walk2dec8 --calib calibration/stereo_calib.npz \
+    --start 1.0 --stand 29.5 32.5
+
+# walk1Dec15 (times from the notebook config; check them against the video)
+.venv/bin/python scripts/skeleton_fit.py --name walk1Dec15 --calib calibration/stereo_calib_Dec15_k1.npz \
+    --start 28.0 --end 488.0 --stand 75.0 79.0
+```
+
+walk2dec8 (2 min of video, both legs) takes about 15 s. It reads
+`output/pipeline/<name>/<name>_{left,right}_lower_body.csv` (`--data-dir` to change) and writes to
+`output/skeleton_fit/<name>/` (`--out` to change):
+
+| File | Contents |
+|---|---|
+| `<name>_3d_fit.csv` | hip, knee, ankle, big toe per leg (cm, cam L coordinates), `<side>_resid_px`, `<side>_n_obs`, `<side>_flag` (`ok`, `high_resid`, `unseen`) |
+| `<name>_angles_fit.csv` | `knee_<side>_fit_raw / _zeroed / _corrected` **and** the same for DLT + Butterworth (`knee_<side>_dlt_bw_*`, = the notebook's method), `knee_<side>_valid` |
+| `<name>_skeleton_fit.png` | knee angle (fit vs DLT + Butterworth), thigh and shank length (DLT per frame vs model), residual |
+
+What to look at first in the PNG and the printout:
+- **Bone lengths:** the printout gives the standing and the whole-clip median. The grey DLT dots
+  should scatter around the black model line. If the standing and whole-clip medians differ by
+  more than about 3 cm, a keypoint (usually the hip) drifts when the knee bends.
+- **Residual:** the median should be of the same order as the notebook's reprojection error
+  (step 8). Red bands (`high_resid`) are frames to distrust.
+- **Knee angle:** sudden jumps of 30–40° that the grey curve does not have are the model flipping
+  the knee towards / away from the camera (a known weakness, see the doc).
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--bones clip` / `stand` | `clip` | bone length = median DLT length over the whole clip, or over `--stand` only |
+| `--smooth` | `5` | px per cm of joint motion between frames; larger = smoother, more lag |
+| `--loss` | `linear` | `soft_l1` = robust fit that downweights outlier points (try `--f-scale 30`) |
+| `--init` | `prev` | `both` also restarts from DLT every frame (more flips; not recommended) |
+| `--thr`, `--pad`, `--scale` | `0.3`, `2`, `0.59` | as `THR`, `PAD`, `SCALE` in the notebook |
+| `--sides` | both | e.g. `--sides right` to fit one leg only (faster) |
+
+**Comparing with the markers.** The notebook's steps 12–13 compare only its own curve. To compare
+the fit: load `<name>_angles_fit.csv` and use `knee_<side>_fit_zeroed` (or `_corrected`) in place
+of `KNEE_ZERO[side]`, with the lag the notebook found for the same recording. The file also holds
+`knee_<side>_dlt_bw_zeroed`, so both are scored on exactly the same frames.
+
 ## 6. Marker reference (phone videos)
 
 **Phone lens calibration** (once per phone, resolution and orientation). Film the checkerboard
@@ -226,6 +287,8 @@ for S in left right; do
 done
 .venv/bin/python scripts/marker_gait_knee.py data/videos/test2.MOV --calib calibration/calib_iphone_approx.json --static START END
 # then: notebook config (DATA_DIR, NAME, START, STAND, MARKER_R, LAG_SEARCH) → Restart & Run All
+# optional, experimental v2 (same START / END / STAND as the notebook):
+.venv/bin/python scripts/skeleton_fit.py --name $N --calib calibration/stereo_calib.npz --start 5.0 --stand 23.0 24.0
 ```
 
 ---
@@ -297,12 +360,13 @@ when Jupyter starts it in `notebooks/`).
 scripts/                  pipeline scripts (below)
 notebooks/                gait_3d_pipeline_interactive.ipynb
 calibration/              stereo_calib.npz, phone lens JSONs, printable checkerboard
-docs/                     knee_marker_timestamps.md
+docs/                     knee_marker_timestamps.md, skeleton_fit.md
 data/videos/              raw videos: rollator side-by-side, phone marker videos, calibration
 data/split/<name>/        <name>_left.mov, <name>_right.mov (split_video.py)
 output/pose/              RTMPose runs: <name>_<side>_legs/ (video_pose_legs.py)
 output/markers/           marker runs: <video>_knee/, <video>_markers/ (marker_gait*.py)
 output/pipeline/<name>/   lower-body CSVs, 3D CSV and viewer, knee plots (lower_body.py, notebook)
+output/skeleton_fit/<name>/  skeleton-fit 3D, knee angles, check plot (skeleton_fit.py)
 output/calib_debug/       detected checkerboard corners (calibrate_stereo.py)
 ```
 
@@ -314,6 +378,7 @@ output/calib_debug/       detected checkerboard corners (calibrate_stereo.py)
 | `scripts/video_pose.py` | RTMPose on the whole frame (older; `video_pose_legs.py` imports its helpers) |
 | `scripts/lower_body.py` | keypoints.jsonl → lower-body CSV |
 | `notebooks/gait_3d_pipeline_interactive.ipynb` | **main notebook**: cleaning, 3D, viewer, knee angles, marker comparison |
+| `scripts/skeleton_fit.py`, `docs/skeleton_fit.md` | experimental v2: rigid leg model fitted to both views (section 5b) |
 | `scripts/marker_gait.py` | phone calibration, recording, full-marker angles |
 | `scripts/marker_gait_knee.py` | knee angle from thigh + shin markers only |
 | `scripts/knee_segments.py`, `docs/knee_marker_timestamps.md` | segments where the knee markers are visible (walk1dec8 / test2) |
