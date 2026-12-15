@@ -37,8 +37,6 @@ import os
 import time as _time
 
 import cv2
-import matplotlib
-matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -414,4 +412,5 @@ def parse_args(argv=None):
 
 
 if __name__ == '__main__':
+    plt.switch_backend('Agg')     # only when run as a script: importing it in a notebook keeps inline plots
     run(parse_args())
