@@ -327,9 +327,10 @@ def detect_video(video, K, dist, sizes, every_px_warn=20, remap=None):
     return pd.DataFrame(rows), n, fps
 
 
-def leg_angles(df, n_frames, leg):
+def leg_angles(df, n_frames, leg, facing='auto'):
     """Raw hip/knee/ankle angles (deg) per frame for one leg, NaN if a
-    marker is missing. Uses each marker's X/Y position in mm (side plane)."""
+    marker is missing. Uses each marker's X/Y position in mm (side plane).
+    facing: 'auto', 'right' or 'left' (toe direction in the image)."""
     off = LEG_OFFSET[leg]
     P = {}
     for k in NAMES:
@@ -337,13 +338,30 @@ def leg_angles(df, n_frames, leg):
         p = np.full((n_frames, 2), np.nan)
         p[sub['frame'].to_numpy()] = sub[['X_mm', 'Y_mm']].to_numpy()
         P[k] = p
-    # facing direction: +1 if the toe is to the right of the ankle (image x)
-    dx = P[6][:, 0] - P[5][:, 0]
-    if np.isfinite(dx).sum() == 0:
-        dx = P[3][:, 0] - P[4][:, 0]  # fallback, weak
-    f = 1.0 if np.nanmedian(dx) >= 0 else -1.0
     trunk, thigh = P[2] - P[1], P[3] - P[2]
     shin, shin_up, foot = P[5] - P[4], P[4] - P[5], P[6] - P[5]
+    if facing != 'auto':
+        f = 1.0 if facing == 'right' else -1.0
+    else:
+        # The knee bends much further one way (flexion) than the other, so the
+        # sign that makes the large knee angles positive gives the facing.
+        # The toe-vs-ankle test is kept as a cross-check only: a toe marker
+        # that is rarely or wrongly detected flipped every angle of the right
+        # leg in walk1Dec15.
+        k = signed_angle(thigh, shin)
+        f_knee = None
+        if np.isfinite(k).sum() >= 50:
+            lo, hi = np.nanpercentile(k, [2, 98])
+            f_knee = 1.0 if hi >= -lo else -1.0
+        dx = P[6][:, 0] - P[5][:, 0]
+        f_toe = None if np.isfinite(dx).sum() == 0 else \
+            (1.0 if np.nanmedian(dx) >= 0 else -1.0)
+        if f_knee is not None and f_toe is not None and f_knee != f_toe:
+            print(f'  {leg.upper()} leg: toe marker says facing '
+                  f'{"right" if f_toe > 0 else "left"}, knee bending says '
+                  f'{"right" if f_knee > 0 else "left"}; using the knee '
+                  '(override with --facing)')
+        f = f_knee if f_knee is not None else (f_toe if f_toe is not None else 1.0)
     return {
         'hip': -f * signed_angle(trunk, thigh),
         'knee': f * signed_angle(thigh, shin),
@@ -418,7 +436,7 @@ def cmd_analyze(a):
     for leg in LEG_OFFSET:
         if len(df) == 0 or not (df['leg'] == leg).any():
             continue
-        raw, facing = leg_angles(df, n, leg)
+        raw, facing = leg_angles(df, n, leg, a.facing)
         print(f'{leg.upper()} leg: facing image '
               f'{"right" if facing > 0 else "left"}')
         for j, v in raw.items():
@@ -571,6 +589,8 @@ def main():
     an.add_argument('--remap', nargs='+', default=[], metavar='WORN=AS',
                     help='use a marker in another place, e.g. 13=3 when the '
                     'left thigh marker was strapped to the right thigh')
+    an.add_argument('--facing', choices=('auto', 'right', 'left'), default='auto',
+                    help='toe direction in the image; auto = from the knee bending direction')
     an.add_argument('--out')
     an.add_argument('--no-video', action='store_true')
 
