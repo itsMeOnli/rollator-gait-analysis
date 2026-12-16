@@ -1,3 +1,5 @@
 title: Rollator gait analysis
 description: Manual - gait angles from two rollator-mounted cameras, RTMPose and stereo triangulation, checked against phone markers
 exclude: [notebooks, scripts, calibration, data, output, .venv]
+kramdown:
+  parse_block_html: true
