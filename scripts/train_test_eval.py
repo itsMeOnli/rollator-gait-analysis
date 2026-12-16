@@ -47,33 +47,81 @@ def metrics(pred, y):
                 peak_err=float(pred.max() - y.max()))
 
 
-def paired(t, ours, t_gold, gold, lag):
-    """Marker samples in rollator time with our curve interpolated onto them (NaN dropped)."""
+def marker_glitches(t_gold, gold, raw=None, angle_range=(-30, 170), max_speed=1500):
+    """True on marker samples that are physically impossible: angle outside angle_range,
+    or changing faster than max_speed deg/s (smoothed angle, or the raw one if given)."""
+    g = np.zeros(len(gold), bool)
+    for v in (gold, raw) if raw is not None else (gold,):
+        with np.errstate(invalid='ignore'):
+            g |= (v < angle_range[0]) | (v > angle_range[1]) | (np.abs(np.gradient(v, t_gold)) > max_speed)
+    return g
+
+
+def marker_mask(t_gold, gold, lag, glitch, pad=0.5, max_missing=0.5, train=TRAIN, test=TEST):
+    """Which marker samples may be used for fitting and scoring.
+
+    - glitches are cut out with +-pad s around them;
+    - missing (NaN) samples are not used;
+    - a window whose marker angle is missing for more than max_missing of its time is dropped entirely.
+
+    Returns (use, quality): use = bool per marker sample; quality = one row per window and its status."""
+    tr = t_gold + lag
+    gt = tr[glitch]
+    cut = np.zeros(len(tr), bool)
+    if len(gt):
+        i = np.clip(np.searchsorted(gt, tr), 1, len(gt) - 1) if len(gt) > 1 else np.zeros(len(tr), int)
+        near = np.minimum(np.abs(tr - gt[i]), np.abs(tr - gt[np.maximum(i - 1, 0)]))
+        cut = near <= pad
+    missing = ~np.isfinite(gold)
+    use = ~cut & ~missing
+    dt = np.median(np.diff(t_gold))
+    rows = []
+    for split, windows in (('train', train), ('test', test)):
+        for s, e in windows:
+            m = (tr >= s) & (tr <= e)
+            miss = missing[m].mean() if m.any() else 1.0
+            drop = miss > max_missing
+            if drop:
+                use[m] = False
+            seg, act = LABELS.get(s, (None, ''))
+            rows.append(dict(split=split, seg=seg, activity=act, window=f'{s}-{e}',
+                             **{'missing %': round(100 * miss, 1), 'glitch cut (s)': round(cut[m].sum() * dt, 2),
+                                'used (s)': round(use[m].sum() * dt, 2),
+                                'status': 'DROPPED (missing)' if drop else ('cut' if cut[m].any() else 'ok')}))
+    return use, pd.DataFrame(rows)
+
+
+def paired(t, ours, t_gold, gold, lag, use=None):
+    """Marker samples in rollator time with our curve interpolated onto them
+    (NaN and samples outside `use` dropped)."""
     tr = t_gold + lag
     o = np.interp(tr, t, ours, left=np.nan, right=np.nan)
     ok = np.isfinite(o) & np.isfinite(gold)
+    if use is not None:
+        ok &= use
     return tr[ok], o[ok], gold[ok]
 
 
-def evaluate(t, knee, gold, lags, train=TRAIN, test=TEST):
+def evaluate(t, knee, gold, lags, use=None, train=TRAIN, test=TEST):
     """Fit on train, score on test, for each knee.
 
     t     : our time axis (rollator s)
     knee  : {'left': raw knee flexion, 'right': ...} on t (any zero; the offset is fitted)
     gold  : {'left': (marker time, marker knee angle), ...}
     lags  : {'left': lag, ...}  rollator time = marker time + lag
+    use   : {'left': bool per marker sample, ...} from marker_mask (None = all non-NaN)
 
     Returns (summary, per_window, fits):
       summary    : rows (knee, split) with RMSE / MAE / bias / r; knee 'both' pools the frames
       per_window : test (and train) score of each window, with its activity
-      fits       : {side: (scale, offset)}, plus 'pred' curves for plotting
+      fits       : {side: dict(scale, offset, pred)}; pred = fitted curve on t
     """
     rows, wrows, fits = [], [], {}
     pooled = {'train': ([], []), 'test': ([], [])}
     for side in knee:
         if side not in gold:
             continue
-        tr, o, y = paired(t, knee[side], *gold[side], lags[side])
+        tr, o, y = paired(t, knee[side], *gold[side], lags[side], None if use is None else use[side])
         mtr, mte = in_windows(tr, train), in_windows(tr, test)
         scale, offset = np.polyfit(o[mtr], y[mtr], 1)          # least squares, train only
         fits[side] = dict(scale=scale, offset=offset, pred=scale * knee[side] + offset)
