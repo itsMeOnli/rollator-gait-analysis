@@ -1,4 +1,4 @@
-# rtmpose_starter: rollator gait analysis
+# Rollator gait analysis
 
 Knee angles from two cameras mounted on a rollator, using RTMPose for 2D keypoints and stereo
 triangulation for 3D. ArUco markers filmed from the side by two phones are the reference ("gold")
