@@ -1,8 +1,10 @@
 # Rollator gait analysis
 
-Knee angles from two cameras mounted on a rollator, using RTMPose for 2D keypoints and stereo
-triangulation for 3D. ArUco markers filmed from the side by two phones are the reference ("gold")
-used to **judge** the angles. They are never an input to the pipeline.
+Markerless gait analysis from two cameras mounted on a rollator: RTMPose finds the 2D keypoints of
+the lower body in each camera, stereo triangulation turns them into 3D, and joint angles are
+computed from the 3D skeleton. The knee is the first joint that is fully evaluated; hip, ankle and
+wider gait measures build on the same 3D output. ArUco markers filmed from the side by two phones
+are the reference ("gold") used to **judge** the angles. They are never an input to the pipeline.
 
 ```
  CAPTURE                                            REFERENCE (judging only)
