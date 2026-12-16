@@ -6,10 +6,10 @@ pipeline settings with (Butterworth cutoff, confidence threshold, ...): the
 settings change `ours`, the windows and the fit rule stay fixed.
 
 All windows are in rollator video time (s). Marker time is moved to rollator
-time with the lag (rollator time = marker time + lag), which is also found on
-the TRAIN windows only, so nothing about the test windows is used before scoring.
+time with a fixed lag per phone (rollator time = marker time + lag), set in the
+notebook config, so nothing is fitted to the test windows.
 
-Used by notebooks/gait_3d_pipeline_v1_eval.ipynb (step 14).
+Used by notebooks/gait_3d_pipeline_v1_eval.ipynb (steps 14-15).
 """
 import numpy as np
 import pandas as pd
@@ -38,23 +38,6 @@ def in_windows(t, windows):
     for s, e in windows:
         m |= (t >= s) & (t <= e)
     return m
-
-
-def find_lag(t, ours, t_gold, gold, search, windows=TRAIN, step=1 / 120):
-    """Lag (rollator = marker + lag) with the highest correlation, using only marker
-    samples that land inside `windows`. Returns (lag, r)."""
-    ok = np.isfinite(gold)
-    tg, g = t_gold[ok], gold[ok]
-    best = (np.nan, -np.inf)
-    for L in np.arange(search[0], search[1] + step / 2, step):
-        o = np.interp(tg + L, t, ours, left=np.nan, right=np.nan)
-        m = np.isfinite(o) & in_windows(tg + L, windows)
-        if m.sum() < 150:
-            continue
-        r = np.corrcoef(o[m], g[m])[0, 1]
-        if r > best[1]:
-            best = (L, r)
-    return best
 
 
 def metrics(pred, y):
@@ -112,3 +95,24 @@ def evaluate(t, knee, gold, lags, train=TRAIN, test=TEST):
     summary = pd.DataFrame(rows).set_index(['knee', 'split']).round(2)
     per_window = pd.DataFrame(wrows).round(2)
     return summary, per_window, fits
+
+
+def split_of(t, train=TRAIN, test=TEST):
+    """'train' / 'test' / 'unused' for each time."""
+    return np.where(in_windows(t, test), 'test', np.where(in_windows(t, train), 'train', 'unused'))
+
+
+def error_events(t, err, thr, merge=0.3, min_dur=0.0):
+    """Runs where |err| > thr, merged when closer than `merge` s.
+    Returns a list of (start, end, index of the largest |err|)."""
+    big = np.flatnonzero(np.abs(err) > thr)
+    if not len(big):
+        return []
+    runs, s, e = [], big[0], big[0]
+    for i in big[1:]:
+        if t[i] - t[e] > merge:
+            runs.append((s, e)); s = i
+        e = i
+    runs.append((s, e))
+    return [(t[a], t[b], a + int(np.argmax(np.abs(err[a:b + 1]))))
+            for a, b in runs if t[b] - t[a] >= min_dur]
