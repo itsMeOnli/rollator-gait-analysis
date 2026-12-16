@@ -1,0 +1,3 @@
+title: rtmpose_starter
+description: Rollator gait analysis manual - knee angles from two cameras, RTMPose and stereo triangulation
+exclude: [notebooks, scripts, calibration, data, output, .venv]
