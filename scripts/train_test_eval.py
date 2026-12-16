@@ -1,0 +1,114 @@
+"""Train/test accuracy of a knee-angle curve against the phone markers (walk1Dec15).
+
+Fits y = scale * ours + offset on the TRAIN windows only, then scores the fitted
+curve on the TEST windows. The test score is the accuracy number to compare
+pipeline settings with (Butterworth cutoff, confidence threshold, ...): the
+settings change `ours`, the windows and the fit rule stay fixed.
+
+All windows are in rollator video time (s). Marker time is moved to rollator
+time with the lag (rollator time = marker time + lag), which is also found on
+the TRAIN windows only, so nothing about the test windows is used before scoring.
+
+Used by notebooks/gait_3d_pipeline_v1_eval.ipynb (step 14).
+"""
+import numpy as np
+import pandas as pd
+
+# (start, end) s in rollator time; segment numbers and activities from the walk1Dec15 notes
+TRAIN = [(28, 34), (36, 46), (76, 88), (92, 97), (100, 110), (112, 112.5), (116, 126), (130, 170),
+         (232, 252), (256, 262), (266, 272), (276, 286), (290, 298), (302, 316), (320, 344),
+         (382, 392), (436, 460)]
+TEST = [(208, 208.5), (212, 228), (174, 204), (402, 412), (418, 432), (362, 378), (464, 488)]
+
+LABELS = {  # window start -> (segment, activity)
+    28: (2, 'standing'), 36: (3, 'small bends'), 76: (5, 'standing'), 92: (6, 'curl hold'),
+    100: (7, 'swings'), 112: (8, 'standing'), 116: (9, 'hip extension'), 130: (10, 'curls, rollator'),
+    174: (11, 'knee raises'), 208: (12, 'standing'), 212: (13, 'mixed kicks'), 232: (14, 'other'),
+    256: (15, 'curls, rollator'), 266: (16, 'squats, rollator'), 276: (17, 'standing'),
+    290: (18, 'hip swings'), 302: (19, 'other'), 320: (20, 'standing'), 362: (22, 'squats, no rollator'),
+    382: (23, 'standing'), 402: (24, 'squat hold'), 418: (25, 'curls, hands off'),
+    436: (26, 'knee-up hold'), 464: (27, 'standing'),
+}
+
+
+def in_windows(t, windows):
+    """True where t falls inside any (start, end) window."""
+    t = np.asarray(t, float)
+    m = np.zeros(t.shape, bool)
+    for s, e in windows:
+        m |= (t >= s) & (t <= e)
+    return m
+
+
+def find_lag(t, ours, t_gold, gold, search, windows=TRAIN, step=1 / 120):
+    """Lag (rollator = marker + lag) with the highest correlation, using only marker
+    samples that land inside `windows`. Returns (lag, r)."""
+    ok = np.isfinite(gold)
+    tg, g = t_gold[ok], gold[ok]
+    best = (np.nan, -np.inf)
+    for L in np.arange(search[0], search[1] + step / 2, step):
+        o = np.interp(tg + L, t, ours, left=np.nan, right=np.nan)
+        m = np.isfinite(o) & in_windows(tg + L, windows)
+        if m.sum() < 150:
+            continue
+        r = np.corrcoef(o[m], g[m])[0, 1]
+        if r > best[1]:
+            best = (L, r)
+    return best
+
+
+def metrics(pred, y):
+    e = pred - y
+    return dict(frames=len(y), RMSE=float(np.sqrt(np.mean(e ** 2))), MAE=float(np.mean(np.abs(e))),
+                bias=float(e.mean()), r=float(np.corrcoef(pred, y)[0, 1]) if len(y) > 2 else np.nan,
+                peak_err=float(pred.max() - y.max()))
+
+
+def paired(t, ours, t_gold, gold, lag):
+    """Marker samples in rollator time with our curve interpolated onto them (NaN dropped)."""
+    tr = t_gold + lag
+    o = np.interp(tr, t, ours, left=np.nan, right=np.nan)
+    ok = np.isfinite(o) & np.isfinite(gold)
+    return tr[ok], o[ok], gold[ok]
+
+
+def evaluate(t, knee, gold, lags, train=TRAIN, test=TEST):
+    """Fit on train, score on test, for each knee.
+
+    t     : our time axis (rollator s)
+    knee  : {'left': raw knee flexion, 'right': ...} on t (any zero; the offset is fitted)
+    gold  : {'left': (marker time, marker knee angle), ...}
+    lags  : {'left': lag, ...}  rollator time = marker time + lag
+
+    Returns (summary, per_window, fits):
+      summary    : rows (knee, split) with RMSE / MAE / bias / r; knee 'both' pools the frames
+      per_window : test (and train) score of each window, with its activity
+      fits       : {side: (scale, offset)}, plus 'pred' curves for plotting
+    """
+    rows, wrows, fits = [], [], {}
+    pooled = {'train': ([], []), 'test': ([], [])}
+    for side in knee:
+        if side not in gold:
+            continue
+        tr, o, y = paired(t, knee[side], *gold[side], lags[side])
+        mtr, mte = in_windows(tr, train), in_windows(tr, test)
+        scale, offset = np.polyfit(o[mtr], y[mtr], 1)          # least squares, train only
+        fits[side] = dict(scale=scale, offset=offset, pred=scale * knee[side] + offset)
+        for split, m in (('train', mtr), ('test', mte)):
+            p = scale * o[m] + offset
+            rows.append(dict(knee=side, split=split, **metrics(p, y[m])))
+            pooled[split][0].append(p); pooled[split][1].append(y[m])
+        for split, windows in (('train', train), ('test', test)):
+            for s, e in windows:
+                m = (tr >= s) & (tr <= e)
+                if m.sum() < 3:
+                    continue
+                seg, act = LABELS.get(s, (None, ''))
+                wrows.append(dict(knee=side, split=split, seg=seg, activity=act, window=f'{s}-{e}',
+                                  **metrics(scale * o[m] + offset, y[m])))
+    for split, (p, y) in pooled.items():
+        if p:
+            rows.append(dict(knee='both', split=split, **metrics(np.concatenate(p), np.concatenate(y))))
+    summary = pd.DataFrame(rows).set_index(['knee', 'split']).round(2)
+    per_window = pd.DataFrame(wrows).round(2)
+    return summary, per_window, fits
