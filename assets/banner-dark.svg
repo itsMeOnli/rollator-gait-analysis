@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#161b22"/><stop offset="1" stop-color="#0d1117"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="320" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="320" rx="24" fill="url(#grid)" opacity="0.04"/>
+  <!-- rollator mark (front view): red frame, two webcams on the handles, laptop on the seat -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M118 96 L96 270" stroke="#ff5a5f" stroke-width="11" fill="none"/>
+    <path d="M262 96 L284 270" stroke="#ff5a5f" stroke-width="11" fill="none"/>
+    <path d="M104 206 H276" stroke="#ff5a5f" stroke-width="10"/>
+    <path d="M98 96 Q118 70 140 88" stroke="#c9d1d9" stroke-width="12" fill="none"/>
+    <path d="M282 96 Q262 70 240 88" stroke="#c9d1d9" stroke-width="12" fill="none"/>
+    <rect x="126" y="186" width="128" height="16" rx="5" fill="#c9d1d9"/>
+    <rect x="146" y="132" width="88" height="54" rx="5" fill="#6e7681"/>
+    <rect x="152" y="138" width="76" height="40" rx="3" fill="#0d1117"/>
+    <path d="M178 144 V172 M186 144 V172 M196 144 V172 M204 144 V172" stroke="#8b949e" stroke-width="5"/>
+    <circle cx="96" cy="278" r="15" fill="#c9d1d9"/><circle cx="96" cy="278" r="5" fill="#30363d"/>
+    <circle cx="284" cy="278" r="15" fill="#c9d1d9"/><circle cx="284" cy="278" r="5" fill="#30363d"/>
+    <rect x="104" y="34" width="28" height="56" rx="10" fill="#0d1117" stroke="#8b949e" stroke-width="2"/>
+    <circle cx="118" cy="62" r="7" fill="none" stroke="#8b949e" stroke-width="3"/><circle cx="118" cy="44" r="2.5" fill="#37b24d"/>
+    <rect x="248" y="34" width="28" height="56" rx="10" fill="#0d1117" stroke="#8b949e" stroke-width="2"/>
+    <circle cx="262" cy="62" r="7" fill="none" stroke="#8b949e" stroke-width="3"/><circle cx="262" cy="44" r="2.5" fill="#37b24d"/>
+    <path d="M132 62 H248" stroke="#8b949e" stroke-width="2" stroke-dasharray="4 6"/>
+  </g>
+  <text x="190" y="56" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#8b949e">37 cm</text>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="350" y="138" font-size="66" font-weight="800" fill="#e6edf3" letter-spacing="-1">Rollator Gait Analysis</text>
+    <text x="352" y="188" font-size="28" fill="#e6edf3" fill-opacity="0.68">Markerless 3D gait analysis from two webcams on a walker</text>
+    <g font-size="19" font-weight="600">
+      <rect x="352" y="220" width="150" height="38" rx="19" fill="#21262d"/><text x="427" y="245" text-anchor="middle" fill="#e6edf3">RTMPose 2D</text>
+      <rect x="516" y="220" width="236" height="38" rx="19" fill="#21262d"/><text x="634" y="245" text-anchor="middle" fill="#e6edf3">Stereo triangulation</text>
+      <rect x="766" y="220" width="236" height="38" rx="19" fill="#3d1a1c"/><text x="884" y="245" text-anchor="middle" fill="#ff8589">Checked vs ArUco</text>
+    </g>
+  </g>
+</svg>
